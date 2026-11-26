@@ -13,3 +13,12 @@ shellytrv_lea_set_external_temperature:
 shellytrv_lea_set_window_state:
   # Variable "state": "open" (window open) or "close" (window closed)
   url: http://192.168.2.33/window?state={{state}}
+# Waste collection calendar of the city of Wetzlar (iCal, whole year).
+# Consumed by the trigger template sensor sensor.waste_collection_dates
+# (templates/waste.yaml). The year is part of the page path, so the URL has
+# to be switched to "abfuhrtermine-2027.php" once the 2027 calendar is online.
+waste_calendar_fetch:
+  url: >-
+    https://wetzlar.de/leben-in-wetzlar/abfall-und-entsorgung/abfuhrtermine-2026.php?sp_garbagecalendar_location=Birkenweg+%28Hermannstein%29&sp_garbagecalendar_view=categoryView&sp_garbagecalendar_garbageTypes%5B%5D=waste&sp_garbagecalendar_garbageTypes%5B%5D=bio&sp_garbagecalendar_garbageTypes%5B%5D=recycle&sp_garbagecalendar_garbageTypes%5B%5D=paper&sp_garbagecalender_icalDownload=true
+  method: get
+  timeout: 30

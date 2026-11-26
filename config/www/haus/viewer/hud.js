@@ -11,7 +11,7 @@ import * as THREE from "three";
 import {
   bbox, byGid, deviceLabels, meta, readings, roomLabels, wallLabels,
 } from "haus/state.js";
-import { camera, controls, main } from "haus/scene.js";
+import { camera, controls, invalidate, main } from "haus/scene.js";
 import { applyClip, clipInput } from "haus/section.js";
 import { neon, setNeon } from "haus/appearance.js";
 import {
@@ -22,9 +22,14 @@ import { entitiesOf, windowState } from "haus/readings.js";
 import { enter, walking, walkStoreySel } from "haus/walk.js";
 
 const STOREYS = ["Dachgeschoss", "Erdgeschoss", "Kellergeschoss"];
-const LAYERS = [["raeume", "Räume"], ["technik", "Haustechnik"],
+const LAYERS = [["licht", "Licht"], ["technik", "Haustechnik"],
                 ["moebel", "Möbel"], ["dach", "Dach"]];
 const KEY = "housemodel.neon";
+// The storey cards of "Alle Etagen" repeat the pills at the top; off unless
+// switched on, and the choice is kept per viewer.
+const STOREY_CARDS_KEY = "housemodel.neon.etagen";
+let storeyCards = false;
+try { storeyCards = localStorage.getItem(STOREY_CARDS_KEY) === "on"; } catch {}
 
 const toggle = document.getElementById("neonToggle");
 const hud = document.getElementById("hud");
@@ -135,6 +140,7 @@ function storeyAnchor(name) {
 function showCards() {
   clearCards();
   if (!storey) {
+    if (!storeyCards) return;
     STOREYS.filter((s) => rooms.some((r) => r.storey === s)).forEach((s, i) => {
       addCard({
         anchor: storeyAnchor(s),
@@ -225,7 +231,12 @@ function renderPills() {
     pill(label, layerOn(key), () => {
       setLayer(key, !layerOn(key));
       renderPills();
-    })));
+    })), pill("Etagen", storeyCards, () => {
+      storeyCards = !storeyCards;
+      try { localStorage.setItem(STOREY_CARDS_KEY, storeyCards ? "on" : "off"); } catch {}
+      renderPills();
+      showCards();
+    }));
 }
 
 // ------------------------------------------------------------ Flights
@@ -342,10 +353,15 @@ function placeCards() {
 
 let wasWalking = false;
 
+// Per frame: the flight moves the camera and keeps the frames coming.
 export function updateHud(dt) {
-  if (!neon) return;
+  if (!neon || !flight) return;
   runFlight(dt);
-  placeCards();
+  invalidate(1);
+}
+// Per drawn frame: the cards follow the camera.
+export function placeHud() {
+  if (neon) placeCards();
 }
 
 // ------------------------------------------------------------ Modes

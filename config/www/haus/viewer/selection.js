@@ -1,21 +1,65 @@
 /*
  * Picking a component and the info panel that describes it.
+ *
+ * Picking takes a double click - with the mouse as with a finger. A single
+ * click or tap belongs to the camera: on a phone every touch that turns the
+ * house is also a tap, and a selection that jumped with each of them made the
+ * info panel flicker over the model. Two taps count as a double tap when they
+ * come within DOUBLE_MS of each other, lie within DOUBLE_PX and neither moved
+ * further than TAP_PX between down and up; a pinch (two fingers) is no tap.
  */
 import * as THREE from "three";
 import { meta, model } from "haus/state.js";
 import { camera, infoEl, renderer } from "haus/scene.js";
 import { mitRaster } from "haus/raster.js";
-import { walking } from "haus/walk.js";
+import { isLocked, walking } from "haus/walk.js";
 
 const ray = new THREE.Raycaster();
 ray.params.Line = { threshold: 0.1 };
 let selected = null;
 
+const TAP_PX = 10;
+const DOUBLE_PX = 30;
+const DOUBLE_MS = 400;
+const down = new Map();          // pointerId -> {x, y, t}
+let multi = false;               // a second finger joined: pinch, no tap
+let lastTap = null;              // {x, y, t} of the previous single tap
+
 renderer.domElement.addEventListener("pointerdown", (e) => {
+  down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  if (down.size > 1) multi = true;
+});
+renderer.domElement.addEventListener("pointercancel", (e) => {
+  down.delete(e.pointerId);
+  if (!down.size) multi = false;
+  lastTap = null;
+});
+renderer.domElement.addEventListener("pointerup", (e) => {
+  const start = down.get(e.pointerId);
+  down.delete(e.pointerId);
+  const wasMulti = multi;
+  if (!down.size) multi = false;
+  if (!start || wasMulti || e.button > 0) { lastTap = null; return; }
+  // Under pointer lock the cursor stands still; the movement is in movementX.
+  if (!isLocked() && Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_PX) {
+    lastTap = null; return;
+  }
+  const tap = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  if (lastTap && tap.t - lastTap.t < DOUBLE_MS
+      && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_PX) {
+    lastTap = null;
+    pick(e);
+  } else {
+    lastTap = tap;
+  }
+});
+
+function pick(e) {
   if (!model) return;
   const r = renderer.domElement.getBoundingClientRect();
-  // While walking the mouse pointer is captured - then the crosshair applies.
-  const pos = walking
+  // With the mouse pointer captured (walking at the desktop) the crosshair
+  // applies; otherwise the point that was tapped or clicked.
+  const pos = walking && isLocked()
     ? new THREE.Vector2(0, 0)
     : new THREE.Vector2(
         ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -24,7 +68,7 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
   const hit = ray.intersectObject(model, true)
     .find((h) => h.object.visible && h.object.material.visible);
   select(hit ? hit.object : null);
-});
+}
 
 // All materials of a mesh (plan, realistic, neon, see appearance.js), so the
 // highlight survives switching between them. The realistic and neon materials
@@ -52,7 +96,7 @@ function restore(m) {
   if (m.userData.glow) m.emissiveIntensity = m.userData.glow.intensity;
 }
 
-function select(obj) {
+export function select(obj) {
   if (selected) ownMaterials(selected).forEach(restore);
   selected = obj;
   if (!obj) { infoEl.classList.remove("on"); return; }

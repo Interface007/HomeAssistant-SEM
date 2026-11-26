@@ -14,23 +14,26 @@
  *   filter.js     storey and component lists, visibility
  *   labels.js     wall and room labels
  *   readings.js   readings and window states from Home Assistant
+ *   funk.js       radio links: quality to the best partner (ha_funk.json)
  *   walk.js       walking through a storey
  *   selection.js  picking and the info panel
+ *   tour.js       guided tour through the features, with captions
  */
 import * as THREE from "three";
 import { model, setMeta } from "haus/state.js";
 import {
-  camera, controls, dropEl, main, renderer, resize, scene,
+  camera, controls, dropEl, invalidate, main, renderer, resize, scene, takeFrame,
 } from "haus/scene.js";
 import {
   install, loadDefaultFiles, loadEmbedded, loadURL,
 } from "haus/loading.js";
 import { keys, walk, walking } from "haus/walk.js";
-import { draw } from "haus/appearance.js";
-import { startHud, updateHud } from "haus/hud.js";
+import { adaptResolution, draw, resolution } from "haus/appearance.js";
+import { placeHud, startHud, updateHud } from "haus/hud.js";
 import { fadeLabels } from "haus/labels.js";
 import "haus/selection.js";
 import "haus/measurements.js";
+import { startTour, stopTour, tourChapters } from "haus/tour.js";
 
 // ---------------------------------------------------------------- Files
 ["dragenter", "dragover"].forEach((t) =>
@@ -83,15 +86,34 @@ setSidebar(stored === "open");
 sidebarBtn.addEventListener("click", () =>
   setSidebar(document.body.classList.contains("sidebar-closed")));
 
+// Draw on demand (scene.js `invalidate`). Every input on the page - pointer,
+// wheel, key, form field, message from Home Assistant, size change - asks
+// for frames, so the many controls need no call of their own. What changes
+// without any input (a fetch coming back, a computation finishing, a label
+// texture drawn later) is caught by the heartbeat: one frame every half
+// second, cheap even in the realistic view.
+for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown",
+                    "keyup", "input", "change", "click", "message", "resize"]) {
+  addEventListener(type, () => invalidate(), { capture: true, passive: true });
+}
+new ResizeObserver(() => invalidate()).observe(main);
+setInterval(() => invalidate(1), 500);
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (walking) {
     walk(dt);
+    adaptResolution(dt);
+    invalidate(1);
   } else {
     controls.update();
-    fadeLabels(camera);
     updateHud(dt);
+  }
+  if (!takeFrame()) return;
+  if (!walking) {
+    fadeLabels(camera);
+    placeHud();
   }
   draw();
 });
@@ -99,11 +121,19 @@ renderer.setAnimationLoop(() => {
 startHud();
 
 // Small hook for measuring from the outside (tests, fault finding).
+const gpuInfo = renderer.getContext().getExtension("WEBGL_debug_renderer_info");
 window.houseModel = {
   camera,
+  // Which graphics chip draws, and at what share of the screen resolution.
+  gpu: gpuInfo && renderer.getContext().getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL),
+  resolution,
   walking: () => walking,
   keys,
   walk: (dt) => walk(dt),
+  // Guided tour (tour.js): tour() from the start, tour("neon") from a chapter.
+  tour: startTour,
+  stopTour,
+  tourChapters,
 };
 
 // Fetch model and metadata on opening the page. The default is haus.glb +

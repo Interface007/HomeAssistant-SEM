@@ -11,18 +11,20 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import {
-  byStorey, byType, collidables, model, roomLabels, wallLabels,
+  byStorey, byType, collidables, meta, model, roomLabels, wallLabels,
 } from "haus/state.js";
 import { camera, controls, FOV_ORBIT, infoEl, main, renderer } from "haus/scene.js";
 import { applyClip, clipInput } from "haus/section.js";
 import { setRealistic } from "haus/appearance.js";
 
 // Eye level from the body height: eyes sit at roughly 93 % of the body height.
-// Plus the floor build-up, because the model only knows the bare floor - in
-// reality one stands 11 cm higher than on the modelled surface.
 const EYE_FACTOR = 0.93;
+let eyeHeight = 1.87 * EYE_FACTOR;
+// Where a room has no modelled floor build-up (block `bodenbelaege`), one
+// stands on the bare slab - in reality 11 cm higher. So the build-up is added
+// on slabs only, not on a floor finish or a stair tread: those are the real
+// walking surface, and the top tread of TR-EG-DG lies flush with the parquet.
 const FLOOR_BUILDUP = 0.11;
-let eyeHeight = 1.87 * EYE_FACTOR + FLOOR_BUILDUP;
 
 const RADIUS = 0.25;          // m, half a shoulder width
 const PROBE_HEIGHTS = [0.55, 1.2];   // m above the feet, plus eye level
@@ -35,6 +37,7 @@ const GRAVITY = 9.81;
 const MAX_SUBSTEP = 0.08;     // m, keeps a slow frame from tunnelling a wall
 
 const walkControls = new PointerLockControls(camera, renderer.domElement);
+export const isLocked = () => walkControls.isLocked;
 const crosshair = document.getElementById("crosshair");
 const walkBtn = document.getElementById("walk");
 export const walkStoreySel = document.getElementById("walkStorey");
@@ -54,7 +57,7 @@ const realisticEl = document.getElementById("realistic");
 function setEyeHeight() {
   const h = parseFloat(bodyHeightEl.value);
   if (!Number.isFinite(h)) return;
-  eyeHeight = h * EYE_FACTOR + FLOOR_BUILDUP;
+  eyeHeight = h * EYE_FACTOR;
 }
 bodyHeightEl.addEventListener("input", setEyeHeight);
 
@@ -92,23 +95,88 @@ addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => keys.clear());
 
 // Not every environment grants access to the pointer lock API (embedded views,
-// some browser profiles). Then one looks around with the mouse button held
-// down - the same movement, only without a captured pointer.
+// some browser profiles, every phone). Then one looks around with the mouse
+// button held down or with a finger on the picture - the same movement, only
+// without a captured pointer. The step comes from clientX/Y of the one pointer
+// that started the drag, not from movementX: touch events do not reliably
+// carry it, and a second finger must not turn the view as well.
 const look = new THREE.Euler(0, 0, 0, "YXZ");
-let dragging = false;
-renderer.domElement.addEventListener("pointerdown", () => {
-  if (walking && !walkControls.isLocked) dragging = true;
+let dragging = null;                 // {id, x, y} of the looking pointer
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  if (walking && !walkControls.isLocked && !dragging) {
+    dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
 });
-addEventListener("pointerup", () => { dragging = false; });
+const endDrag = (e) => { if (dragging?.id === e.pointerId) dragging = null; };
+addEventListener("pointerup", endDrag);
+addEventListener("pointercancel", endDrag);
 renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!dragging || !walking || walkControls.isLocked) return;
+  if (!dragging || dragging.id !== e.pointerId || !walking
+      || walkControls.isLocked) return;
+  const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
+  dragging.x = e.clientX; dragging.y = e.clientY;
+  // A finger sweeps a short phone screen: a little more turn per pixel.
+  const k = e.pointerType === "touch" ? 0.005 : 0.0022;
   look.setFromQuaternion(camera.quaternion);
-  look.y -= e.movementX * 0.0022;
-  look.x -= e.movementY * 0.0022;
+  look.y -= dx * k;
+  look.x -= dy * k;
   look.x = Math.max(-Math.PI / 2 + 0.01,
                     Math.min(Math.PI / 2 - 0.01, look.x));
   camera.quaternion.setFromEuler(look);
 });
+
+// ------------------------------------------------------------ Touch
+// Phones have no keys. On a touch screen (coarse pointer, or as soon as a
+// finger touches the page) a stick appears bottom left while walking: the
+// further it is pushed, the faster one walks; pushed beyond its ring one
+// runs. Looking is the finger on the picture (above), leaving the button
+// top right - Esc does not exist there either.
+const stickEl = document.getElementById("walkStick");
+const knobEl = document.getElementById("walkKnob");
+const exitEl = document.getElementById("walkExit");
+const STICK_RUN = 1.25;              // beyond the ring (radius 1): running
+const stick = { x: 0, y: 0, id: null };
+let isTouch = matchMedia("(pointer: coarse)").matches;
+document.body.classList.toggle("touch", isTouch);
+addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch" && !isTouch) {
+    isTouch = true;
+    document.body.classList.add("touch");
+  }
+}, true);
+
+function stickMove(e) {
+  const r = stickEl.getBoundingClientRect();
+  const radius = r.width / 2;
+  let x = (e.clientX - (r.left + radius)) / radius;
+  let y = (e.clientY - (r.top + radius)) / radius;
+  const len = Math.hypot(x, y);
+  const max = STICK_RUN + 0.1;
+  if (len > max) { x *= max / len; y *= max / len; }
+  stick.x = x; stick.y = y;
+  const shown = Math.min(1, Math.hypot(x, y)) / Math.max(Math.hypot(x, y), 1e-6);
+  knobEl.style.transform =
+    `translate(${x * shown * radius}px, ${y * shown * radius}px)`;
+  stickEl.classList.toggle("run", Math.hypot(x, y) > STICK_RUN);
+}
+function stickEnd(e) {
+  if (e.pointerId !== stick.id) return;
+  stick.x = stick.y = 0; stick.id = null;
+  knobEl.style.transform = "";
+  stickEl.classList.remove("run");
+}
+stickEl.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  stick.id = e.pointerId;
+  try { stickEl.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
+  stickMove(e);
+});
+stickEl.addEventListener("pointermove", (e) => {
+  if (e.pointerId === stick.id) stickMove(e);
+});
+stickEl.addEventListener("pointerup", stickEnd);
+stickEl.addEventListener("pointercancel", stickEnd);
+exitEl.addEventListener("click", () => leave());
 
 export function enter() {
   if (!model) return;
@@ -138,23 +206,45 @@ export function enter() {
 
   controls.enabled = false;
   walking = true;
+  document.body.classList.add("walking");
+  walkBtn.textContent = "Verlassen";
   setRealistic(realisticEl.checked);
   crosshair.hidden = false;
   applyFov();
-  try { walkControls.lock(); } catch { /* fallback takes over */ }
-  infoEl.innerHTML = `<div class="title">${name}</div>`
-    + `<dl><dt>Begehen</dt><dd>WASD laufen</dd>`
-    + `<dt></dt><dd>Pfeile drehen / schieben</dd>`
-    + `<dt></dt><dd>Maus schauen</dd>`
-    + `<dt></dt><dd>Umschalt rennen</dd>`
-    + `<dt></dt><dd>Esc zurueck</dd></dl>`;
+  // Pointer lock on a touch screen would only fail or, on a laptop with a
+  // touch screen, capture the mouse one is not using.
+  if (!isTouch) {
+    try { walkControls.lock(); } catch { /* fallback takes over */ }
+  }
+  const hint = isTouch
+    ? [["Begehen", "Stick links laufen"], ["", "ueber den Ring: rennen"],
+       ["", "Wischen schauen"], ["", "Doppeltipp: Bauteil"],
+       ["", "Zurueck oben rechts"]]
+    : [["Begehen", "WASD laufen"], ["", "Pfeile drehen / schieben"],
+       ["", "Maus schauen"], ["", "Umschalt rennen"],
+       ["", "Doppelklick: Bauteil"], ["", "Esc oder Zurueck oben rechts"]];
+  infoEl.innerHTML = `<div class="title">${name}</div><dl>`
+    + hint.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") + "</dl>";
   infoEl.classList.add("on");
+  // On a phone the panel would cover the picture; it goes after a moment.
+  if (isTouch) {
+    setTimeout(() => {
+      if (walking && infoEl.querySelector(".title")?.textContent === name) {
+        infoEl.classList.remove("on");
+      }
+    }, 4000);
+  }
 }
 
 export function leave() {
   if (!walking) return;
   walking = false;
+  document.body.classList.remove("walking");
+  walkBtn.textContent = "Betreten";
   keys.clear();
+  stick.x = stick.y = 0; stick.id = null;
+  knobEl.style.transform = "";
+  dragging = null;
   setRealistic(false);
   fadeNearby(true);
   camera.fov = FOV_ORBIT;
@@ -167,7 +257,8 @@ export function leave() {
   controls.update();
 }
 walkControls.addEventListener("unlock", leave);
-walkBtn.onclick = enter;
+// The same button leaves again: the way back must not depend on Esc.
+walkBtn.onclick = () => (walking ? leave() : enter());
 
 // The centre of the storey bbox often sits in the middle of a wall. So probe a
 // coarse grid, collect all points with enough clearance to the nearest
@@ -225,7 +316,25 @@ function floorBelow(p, from = feet + STEP_UP, reach = 3.5) {
   ray.set(new THREE.Vector3(p.x, from, p.z), DOWN);
   ray.far = from - feet + reach;
   const hit = ray.intersectObjects(collidables, false)[0];
-  return hit ? hit.point.y : null;
+  if (!hit) return null;
+  const bare = meta[hit.object.userData.gid]?.typ === "IfcSlab";
+  return hit.point.y + (bare ? FLOOR_BUILDUP : 0);
+}
+
+// A foot is not a point. Narrow joints - the 3 cm `spalt` between the top
+// tread and the floor, covered on site by a transition strip - must not read
+// as "no floor", or the body stops at the top of the stair. So where the
+// centre finds nothing, a ring of half a sole length around it decides.
+const SOLE = 0.08;
+function floorUnder(p) {
+  const centre = floorBelow(p);
+  if (centre !== null) return centre;
+  let best = null;
+  for (const [dx, dz] of [[SOLE, 0], [-SOLE, 0], [0, SOLE], [0, -SOLE]]) {
+    const f = floorBelow(new THREE.Vector3(p.x + dx, p.y, p.z + dz));
+    if (f !== null && (best === null || f > best)) best = f;
+  }
+  return best;
 }
 
 // Ring of rays around the body axis. Each hit closer than RADIUS pushes the
@@ -268,13 +377,13 @@ function moveBody(delta) {
     pushOut(pos);
     // No floor within reach: the terrace door opens onto the unmodelled
     // terrain. Stay inside instead of falling into nothing.
-    if (floorBelow(pos) === null) { pos.copy(before); break; }
+    if (floorUnder(pos) === null) { pos.copy(before); break; }
   }
   return pos;
 }
 
 function settle(dt) {
-  const floor = floorBelow(camera.position);
+  const floor = floorUnder(camera.position);
   if (floor === null) return;
   const grounded = fallSpeed === 0;
   if (floor > feet || (grounded && floor >= feet - SNAP_DOWN)) {
@@ -344,8 +453,15 @@ export function walk(dt) {
     }
   }
 
-  const wish = forward.multiplyScalar(f).addScaledVector(sideways, s);
+  const wish = forward.clone().multiplyScalar(f).addScaledVector(sideways, s);
   if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(SPEED * (run ? RUN : 1));
+  // The stick is analog: half pushed is half the speed.
+  const push = Math.hypot(stick.x, stick.y);
+  if (push > 0.12) {
+    const gain = push > STICK_RUN ? RUN : Math.min(push, 1);
+    wish.addScaledVector(forward, -stick.y / push * SPEED * gain)
+        .addScaledVector(sideways, stick.x / push * SPEED * gain);
+  }
   velocity.lerp(wish, 1 - Math.exp(-ACCEL * dt));
   if (velocity.lengthSq() < 1e-6) velocity.set(0, 0, 0);
 

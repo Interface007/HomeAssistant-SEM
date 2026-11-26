@@ -93,8 +93,10 @@
       value_template: "{{ open_seconds | float(0) >= 30 }}"
     # Scenes created at runtime do not survive a HA restart - in that case
     # there is nothing to restore and the TRVs stay off.
+    # Check for existence only: a scene created via scene.create stays in
+    # state "unknown" until it is activated, so has_value() is always false.
     - condition: template
-      value_template: "{{ has_value(scene_id) }}"
+      value_template: "{{ states[scene_id] is not none }}"
   actions:
     - action: scene.turn_on
       target:

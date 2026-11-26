@@ -233,6 +233,33 @@ body.neon.walking #hud,body.walking #neonToggle{display:none}
   body.neon #info{left:14px; right:14px; width:auto}
   .hud-chip span{display:none}
 }
+/* ---- Walking on a touch screen: stick bottom left, way out top right ---- */
+.touch-only{display:none}
+body.touch .touch-only{display:block}
+body.touch .keys-only{display:none}
+#walkStick,#walkExit{display:none}
+body.touch.walking #walkStick{display:block}
+/* Always while walking, not only on touch: with the mouse caught Esc leaves,
+   but where pointer lock fails (an iframe in Home Assistant) or the mouse is
+   free again, the button is the only way back without reloading. */
+body.walking #walkExit{display:block}
+#walkStick{
+  position:absolute; left:24px; bottom:28px; z-index:6; width:120px; height:120px;
+  border-radius:50%; border:2px solid rgba(255,255,255,.75);
+  background:rgba(20,30,40,.28); touch-action:none; user-select:none;
+}
+#walkStick.run{border-color:var(--stamp)}
+#walkKnob{
+  position:absolute; left:35px; top:35px; width:50px; height:50px; border-radius:50%;
+  background:rgba(255,255,255,.85); box-shadow:0 1px 4px rgba(0,0,0,.35);
+  pointer-events:none;
+}
+#walkStick.run #walkKnob{background:var(--stamp)}
+#walkExit{
+  position:absolute; right:14px; top:14px; z-index:6; padding:10px 16px;
+  font-size:15px; background:rgba(228,231,226,.94);
+}
+body.walking #info{top:64px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* ---- WLAN coverage ---- */
 .wlan-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
@@ -241,3 +268,22 @@ table.wlan-rooms th{font-weight:500;text-align:right;border-bottom:1px solid var
 table.wlan-rooms td{text-align:right;padding:2px 3px;white-space:nowrap}
 table.wlan-rooms th:first-child,table.wlan-rooms td:first-child{text-align:left;white-space:normal}
 table.wlan-rooms th:last-child,table.wlan-rooms td:last-child{text-align:left}
+/* ---- Guided tour (viewer/tour.js): caption at the bottom, like a lower third ---- */
+#tour{
+  position:absolute; left:50%; bottom:70px; transform:translateX(-50%); z-index:8;
+  width:min(640px,calc(100% - 32px)); padding:14px 18px 12px; pointer-events:none;
+  background:rgba(228,231,226,.92); color:var(--ink); border:1px solid var(--hairline);
+  border-radius:4px; box-shadow:0 6px 24px rgba(0,0,0,.18); font-family:var(--ui);
+}
+#tour[hidden]{display:none}
+#tour.in{animation:tour-in .6s ease-out}
+@keyframes tour-in{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translateX(-50%)}}
+#tour .tour-step{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--stamp)}
+#tour .tour-title{font-size:20px;font-weight:600;margin:2px 0 4px}
+#tour .tour-text{font-size:14px;line-height:1.45;color:var(--ink-soft)}
+#tour .tour-bar{height:2px;margin-top:10px;background:var(--stamp-soft)}
+#tour .tour-bar i{display:block;height:100%;background:var(--stamp);transition:width .6s}
+#tour.paused .tour-step::after{content:"  ·  Pause (Leertaste)"}
+body.neon #tour{background:var(--glass); border-color:var(--edge); border-radius:12px;
+  backdrop-filter:blur(10px); bottom:76px}
+body.walking #tour{bottom:24px}

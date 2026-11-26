@@ -1,0 +1,82 @@
+# =====================================================================
+# Waste collection dates (Stadtreinigung Wetzlar, Birkenweg/Hermannstein)
+#
+# Source: iCal export of wetzlar.de, fetched via rest_command
+# waste_calendar_fetch (rest_commands.yaml). The ICS is parsed here in
+# Jinja instead of using the calendar integrations, because the feed uses
+# bare dates without VALUE=DATE and DTEND == DTSTART, which strict iCal
+# parsers reject.
+#
+# Type codes (shared with the ePaper firmware):
+#   R = Restmuelltonne, B = Biotonne, G = Gelbe Tonne, P = Altpapiertonne
+# =====================================================================
+
+- trigger:
+    - trigger: time
+      at: "03:15:00"
+    - trigger: homeassistant
+      event: start
+    - trigger: event
+      event_type: event_template_reloaded
+  action:
+    - action: rest_command.waste_calendar_fetch
+      response_variable: ics
+      continue_on_error: true
+    # Parse the ICS once; "parsed" stays none when the download failed.
+    - variables:
+        parsed: >
+          {% if ics is defined and ics.status is defined and ics.status == 200
+                and 'BEGIN:VEVENT' in (ics.content | string) %}
+            {% set today = now().date() | string %}
+            {% set ns = namespace(ev=[]) %}
+            {% for chunk in (ics.content | string).split('BEGIN:VEVENT')[1:] %}
+              {% set d = chunk | regex_findall_index('DTSTART[^:\\r\\n]*:(\\d{8})') %}
+              {% set s = chunk | regex_findall_index('SUMMARY:([^\\r\\n]+)') | trim %}
+              {% set iso = d[0:4] ~ '-' ~ d[4:6] ~ '-' ~ d[6:8] %}
+              {% set l = s | lower %}
+              {% set code = 'R' if 'rest' in l else 'B' if 'bio' in l else 'G' if 'gelb' in l else 'P' if 'papier' in l else '?' %}
+              {% if iso >= today %}
+                {% set ns.ev = ns.ev + [{'date': iso, 'code': code, 'type': s}] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ev | sort(attribute='date') }}
+          {% else %}
+            {{ none }}
+          {% endif %}
+  sensor:
+    - name: "Waste Collection Dates"
+      unique_id: waste_collection_dates
+      default_entity_id: sensor.waste_collection_dates
+      icon: mdi:trash-can
+      # State = next collection date (YYYY-MM-DD) or "none".
+      # Attribute "events" = upcoming collections [{date, code, type}], sorted.
+      # On a failed download the previously parsed events are kept.
+      state: >
+        {% set today = now().date() | string %}
+        {% set ev = parsed if parsed is list else (this.attributes.get('events', []) if this is defined else []) %}
+        {% set upcoming = ev | selectattr('date', '>=', today) | list %}
+        {{ upcoming[0].date if upcoming | count > 0 else 'none' }}
+      attributes:
+        events: >
+          {% set today = now().date() | string %}
+          {% set ev = parsed if parsed is list else (this.attributes.get('events', []) if this is defined else []) %}
+          {{ ev | selectattr('date', '>=', today) | list }}
+        last_fetch_ok: "{{ parsed is list }}"
+
+- sensor:
+    # Rolling 7-day view (today + 6) for the ePaper display.
+    # Format: 7 x "weekday;date;codes", all ";"-separated, e.g.
+    #   "So;08.11.;;Mo;09.11.;G;Di;10.11.;;..."
+    # codes = concatenated type codes of that day (e.g. "RB"), empty = nothing.
+    - name: "ePaper Waste Week"
+      unique_id: epaper_waste_week
+      default_entity_id: sensor.epaper_waste_week
+      icon: mdi:calendar-week
+      state: >
+        {% set ev = state_attr('sensor.waste_collection_dates', 'events') or [] %}
+        {% set names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] %}
+        {%- for i in range(7) -%}
+          {%- set d = (now() + timedelta(days=i)).date() -%}
+          {%- set codes = ev | selectattr('date', 'eq', d | string) | map(attribute='code') | unique | join('') -%}
+          {{ names[d.weekday()] }};{{ d.strftime('%d.%m.') }};{{ codes }}{{ ';' if not loop.last }}
+        {%- endfor -%}

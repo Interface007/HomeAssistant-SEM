@@ -130,6 +130,8 @@ font:
       ]
 
   # + F0026 (alert) and F05E0 (check-circle) for mold status
+  # + waste types: F0A79 (trash-can), F032A (leaf), F044C (recycle),
+  #   F1004 (newspaper-variant-outline)
   - file: 'fonts/materialdesignicons-webfont.ttf'
     id: materialdesign_icons_30
     size: 30
@@ -161,48 +163,23 @@ font:
       "\U000F10C2",
       "\U000F10C3",
       "\U000F0026",
-      "\U000F05E0"
+      "\U000F05E0",
+      "\U000F0A79",
+      "\U000F032A",
+      "\U000F044C",
+      "\U000F1004"
       ]
 
   - file: 'fonts/materialdesignicons-webfont.ttf'
     id: materialdesign_icons_32
     size: 32
+    # WiFi signal icons only (weather glyphs were dropped with the forecast)
     glyphs: [
       "\U000F091F",
       "\U000F0922",
       "\U000F0925",
       "\U000F0928",
-      "\U000F092B",
-      "\U000F0590",
-      "\U000F0F2F",
-      "\U000F0E6E",
-      "\U000F0591",
-      "\U000F0592",
-      "\U000F0F30",
-      "\U000F0898",
-      "\U000F0593",
-      "\U000F067E",
-      "\U000F0594",
-      "\U000F0F31",
-      "\U000F0595",
-      "\U000F0F32",
-      "\U000F0F33",
-      "\U000F0F34",
-      "\U000F0F35",
-      "\U000F0596",
-      "\U000F0597",
-      "\U000F0598",
-      "\U000F0F36",
-      "\U000F067F",
-      "\U000F0599",
-      "\U000F0F37",
-      "\U000F14E4",
-      "\U000F059A",
-      "\U000F059B",
-      "\U000F059C",
-      "\U000F0F38",
-      "\U000F059D",
-      "\U000F059E"
+      "\U000F092B"
       ]
 
   - file: 'fonts/materialdesignicons-webfont.ttf'
@@ -355,16 +332,15 @@ display:
         return "\U000F0590";
       };
 
-      auto short_day = [](const std::string &day) -> const char * {
-        if (day == "Mon") return "Mo";
-        if (day == "Tue") return "Di";
-        if (day == "Wed") return "Mi";
-        if (day == "Thu") return "Do";
-        if (day == "Fri") return "Fr";
-        if (day == "Sat") return "Sa";
-        if (day == "Sun") return "So";
-        ESP_LOGI(TAG, "invalid day state: %s", day.c_str());
-        return "--";
+      // Waste type codes from sensor.epaper_waste_week (templates/waste.yaml)
+      auto waste_icon = [](char code) -> const char * {
+        switch (code) {
+          case 'R': return "\U000F0A79";  // Restmuelltonne: trash-can
+          case 'B': return "\U000F032A";  // Biotonne: leaf
+          case 'G': return "\U000F044C";  // Gelbe Tonne: recycle
+          case 'P': return "\U000F1004";  // Altpapier: newspaper-variant-outline
+          default:  return "\U000F0A79";
+        }
       };
 
       auto condition_label = [](std::string value) -> std::string {
@@ -466,33 +442,34 @@ display:
 
       const int bottom_y = 302;
       const int bottom_h = 128;
-      const int forecast_x = margin;
-      const int forecast_w = 512;
-      const int utility_x = forecast_x + forecast_w + gutter;
+      const int agenda_x = margin;
+      const int agenda_w = 512;
+      const int utility_x = agenda_x + agenda_w + gutter;
       const int utility_w = canvas_width - margin - utility_x;
 
       it.rectangle(header_x, header_y, header_w, header_h);
       it.line(header_divider_x, header_y + 14, header_divider_x, header_y + header_h - 14);
 
-      it.printf(header_x + 22, header_y + 26, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Wetter jetzt");
-      it.printf(header_x + 20, header_y + 105, id(materialdesign_icons_80), TextAlign::BASELINE_LEFT, "%s", weather_icon(current_condition));
+      // Weather block is shifted left so the wind text ("xx,x km/h") stays clear of the divider
+      it.printf(header_x + 14, header_y + 26, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Wetter jetzt");
+      it.printf(header_x + 12, header_y + 105, id(materialdesign_icons_80), TextAlign::BASELINE_LEFT, "%s", weather_icon(current_condition));
 
       // position of temperature right aligned to the icon
-      auto pox = 122;
+      auto pox = 110;
       if (temp_out < 10.0f) {
-        pox = 142;
+        pox = 130;
       }
 
       it.printf(header_x + pox, header_y + 96, id(temperature_font), TextAlign::BASELINE_LEFT, "%s", outside_temp.c_str());
-      it.printf(header_x + 245, header_y + 96, id(temperature_font), TextAlign::BASELINE_LEFT, "°C");
+      it.printf(header_x + 233, header_y + 96, id(temperature_font), TextAlign::BASELINE_LEFT, "°C");
 
       std::string condition_text = condition_label(current_condition);
-      it.printf(header_x + 22, header_y + 132, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s", condition_text.c_str());
+      it.printf(header_x + 14, header_y + 132, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s", condition_text.c_str());
 
-      it.printf(header_x + 319, header_y + 72, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F058E");
-      it.printf(header_x + 359, header_y + 72, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s%%", outside_humidity.c_str());
-      it.printf(header_x + 319, header_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F059D");
-      it.printf(header_x + 359, header_y + 108, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s km/h", wind.c_str());
+      it.printf(header_x + 295, header_y + 72, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F058E");
+      it.printf(header_x + 335, header_y + 72, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s%%", outside_humidity.c_str());
+      it.printf(header_x + 295, header_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F059D");
+      it.printf(header_x + 335, header_y + 108, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s km/h", wind.c_str());
 
       it.strftime(header_divider_x + 20, header_y + 42, id(weekDay_font), TextAlign::BASELINE_LEFT, "%A", now);
       it.strftime(header_divider_x + 20, header_y + 92, id(date_font), TextAlign::BASELINE_LEFT, "%d.%m.%y", now);
@@ -502,20 +479,22 @@ display:
       it.printf(header_divider_x + 212, header_y + 130, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s g/m3", humidity_delta_buffer);
 
       draw_card(card1_x, card_y, card_w, card_h, "Wohnzimmer");
-      it.printf(card1_x + 14, card_y + 52, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F050F");
-      it.printf(card1_x + 54, card_y + 52, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", inside_temp.c_str());
-      it.printf(card1_x + 14, card_y + 82, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F058E");
-      it.printf(card1_x + 54, card_y + 82, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", inside_humidity.c_str());
-      it.printf(card1_x + 14, card_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F10C2");
+      // Icons are vertically centered on the digits of the adjacent value
+      // (baseline - 7 px for the 20 px font) instead of sharing its baseline.
+      it.printf(card1_x + 14, card_y + 56 - 7, id(materialdesign_icons_35), TextAlign::CENTER_LEFT, "\U000F050F");
+      it.printf(card1_x + 54, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", inside_temp.c_str());
+      it.printf(card1_x + 14, card_y + 94 - 7, id(materialdesign_icons_35), TextAlign::CENTER_LEFT, "\U000F058E");
+      it.printf(card1_x + 54, card_y + 94, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", inside_humidity.c_str());
 
       draw_card(card2_x, card_y, card_w, card_h, "Bad");
       const char *bath_window1_icon = id(bathroom_window).state ? "\U000F081C": "\U000F081B";
       const char *bath_window1_text = id(bathroom_window).state ? "Fenster offen" : "Fenster zu";
       std::string bathroom_humidity_text = id(bathroom_humidity).has_state() ? id(bathroom_humidity).state : "--";
       it.printf(card2_x +  14, card_y + 72, id(materialdesign_icons_60), TextAlign::BASELINE_LEFT, "\U000F09A0");
-      it.printf(card2_x + 100, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", bathroom_temp.c_str());
-      it.printf(card2_x +  80, card_y + 82, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F058E");
-      it.printf(card2_x + 100, card_y + 82, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", bathroom_humidity_text.c_str());
+      it.printf(card2_x + 104, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", bathroom_temp.c_str());
+      // Smaller drop icon placed between bathtub and value so it no longer overlaps the text
+      it.printf(card2_x +  72, card_y + 84 - 7, id(materialdesign_icons_30), TextAlign::CENTER_LEFT, "\U000F058E");
+      it.printf(card2_x + 104, card_y + 84, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", bathroom_humidity_text.c_str());
       it.printf(card2_x +  14, card_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "%s", bath_window1_icon);
       it.printf(card2_x +  54, card_y + 108, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", bath_window1_text);
 
@@ -533,27 +512,52 @@ display:
       it.printf(card4_x + 14, card_y + 107, id(materialdesign_icons_30), TextAlign::BASELINE_LEFT, "%s", mold_icon);
       it.printf(card4_x + 54, card_y + 107, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", mold_text.c_str());
 
-      it.rectangle(forecast_x, bottom_y, forecast_w, bottom_h);
-      it.printf(forecast_x + 14, bottom_y + 22, id(openSansBold_font), TextAlign::BASELINE_LEFT, "5-Tage-Ausblick");
+      // Weekly agenda: rolling 7 days (today + 6) with waste collection icons.
+      // Source format: 7 x "weekday;dd.mm.;codes" (see templates/waste.yaml).
+      it.rectangle(agenda_x, bottom_y, agenda_w, bottom_h);
+      it.printf(agenda_x + 14, bottom_y + 22, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Termine der Woche");
 
-      std::string forecast_raw = id(epaper_weather_forecast).has_state() ? id(epaper_weather_forecast).state : "";
-      std::vector<std::string> forecast_parts = split_csv(forecast_raw);
-      for (int i = 0; i < 5; i++) {
-        int block_x = forecast_x + 18 + (i * 98);
-        int label_y = bottom_y + 52;
-        if (forecast_parts.size() >= (i * 4 + 4)) {
-          std::string day = forecast_parts[i * 4 + 0];
-          std::string icon_state = forecast_parts[i * 4 + 1];
-          std::string high = forecast_parts[i * 4 + 2];
-          std::string low = forecast_parts[i * 4 + 3];
-          it.printf(block_x, label_y, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s", short_day(day));
-          it.printf(block_x + 6, label_y + 34, id(materialdesign_icons_32), TextAlign::BASELINE_LEFT, "%s", weather_icon(icon_state));
-          it.printf(block_x, label_y + 65, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s / %s", high.c_str(), low.c_str());
-        } else {
-          it.printf(block_x, label_y + 34, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "--");
-        }
-        if (i < 4) {
-          it.line(block_x + 74, bottom_y + 36, block_x + 74, bottom_y + bottom_h - 12);
+      std::string agenda_raw = id(epaper_waste_week).has_state() ? id(epaper_waste_week).state : "";
+      std::vector<std::string> agenda_parts = split_csv(agenda_raw);
+      const int agenda_days = 7;
+      const int slot_w = (agenda_w - 16) / agenda_days;
+      if (agenda_parts.size() < static_cast<size_t>(agenda_days * 3)) {
+        ESP_LOGI(TAG, "invalid waste week state: %s", agenda_raw.c_str());
+        it.printf(agenda_x + agenda_w / 2, bottom_y + 80, id(openSansBold_font), TextAlign::BASELINE_CENTER, "Keine Daten");
+      } else {
+        for (int i = 0; i < agenda_days; i++) {
+          int slot_x = agenda_x + 8 + (i * slot_w);
+          int cx = slot_x + slot_w / 2;
+          const std::string &day = agenda_parts[i * 3 + 0];
+          const std::string &date = agenda_parts[i * 3 + 1];
+          const std::string &codes = agenda_parts[i * 3 + 2];
+
+          // Today (first slot) is shown inverted
+          if (i == 0) {
+            it.filled_rectangle(slot_x + 4, bottom_y + 32, slot_w - 8, 26);
+            it.printf(cx, bottom_y + 52, id(openSansBold_font), COLOR_OFF, TextAlign::BASELINE_CENTER, "%s", day.c_str());
+          } else {
+            it.printf(cx, bottom_y + 52, id(openSansBold_font), TextAlign::BASELINE_CENTER, "%s", day.c_str());
+          }
+          it.printf(cx, bottom_y + 72, id(openSansBold_font_small), TextAlign::BASELINE_CENTER, "%s", date.c_str());
+
+          // Up to two icons per row, at most two rows
+          int count = std::min<int>(codes.size(), 4);
+          if (count == 0) {
+            it.printf(cx, bottom_y + 108, id(openSansBold_font_small), TextAlign::BASELINE_CENTER, "-");
+          }
+          for (int c = 0; c < count; c++) {
+            int in_row = (count > 2 && c >= 2) ? count - 2 : std::min(count, 2);
+            int col = c % 2;
+            int row = c / 2;
+            int icon_x = (in_row == 1) ? cx : cx - 16 + (col * 32);
+            int icon_y = (count > 2) ? bottom_y + 98 + (row * 28) : bottom_y + 110;
+            it.printf(icon_x, icon_y, id(materialdesign_icons_30), TextAlign::BASELINE_CENTER, "%s", waste_icon(codes[c]));
+          }
+
+          if (i < agenda_days - 1) {
+            it.line(slot_x + slot_w, bottom_y + 34, slot_x + slot_w, bottom_y + bottom_h - 10);
+          }
         }
       }
 
@@ -581,7 +585,8 @@ display:
         } else if (wifi_value >= -70) {
           wifi_icon = "\U000F091F";
         }
-        it.printf(208, 462, id(materialdesign_icons_32), TextAlign::BASELINE_LEFT, "%s", wifi_icon);
+        // Center the icon on the small status text (baseline 462, 12 px font)
+        it.printf(208, 457, id(materialdesign_icons_32), TextAlign::CENTER_LEFT, "%s", wifi_icon);
         it.printf(244, 462, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%0.0f dBm", wifi_value);
       }
 
@@ -674,9 +679,10 @@ text_sensor:
     id: epaper_weather_actual
     entity_id: sensor.aktuelles_wetter
     internal: true
+  # Waste collection for the next 7 days (templates/waste.yaml)
   - platform: homeassistant
-    id: epaper_weather_forecast
-    entity_id: sensor.epaper_weather_forecast
+    id: epaper_waste_week
+    entity_id: sensor.epaper_waste_week
     internal: true
   - platform: homeassistant
     id: living_room_temperature

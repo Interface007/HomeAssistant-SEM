@@ -1,29 +1,56 @@
 export function displayStorey(m) {
   if (m.name === 'Decke ueber Erdgeschoss') return 'Dachgeschoss';
   if (/^Decke ueber Keller$|^Daemmung Decke (Keller|Waschkueche)$/.test(m.name)) return 'Erdgeschoss';
-  return m.geschoss || 'ohne Zuordnung';
+  return m.geschoss === 'Grundstueck' ? 'Grundstück' : m.geschoss || 'ohne Zuordnung';
 }
-const names = {IfcWall:'Wände', IfcSlab:'Decken und Böden', IfcRoof:'Dach', IfcBeam:'Balken', IfcCovering:'Dämmung', IfcChimney:'Schornstein', IfcStairFlight:'Treppen', IfcDoor:'Türen', IfcWindow:'Fenster', IfcOutlet:'Steckdosen', IfcSwitchingDevice:'Schalter', IfcLightFixture:'Beleuchtung', IfcCableSegment:'Leitungen', IfcPipeSegment:'Rohre', IfcSensor:'Sensoren'};
-Object.assign(names, {IfcCableCarrierSegment:'Kabelkanäle', IfcCommunicationsAppliance:'Netzwerkgeräte', IfcElectricFlowStorageDevice:'Stromspeicher', IfcJunctionBox:'Verteilerdosen', IfcSanitaryTerminal:'Sanitär', IfcSolarDevice:'Solaranlage', IfcSpaceHeater:'Heizkörper', IfcUnitaryControlElement:'Regelung', IfcValve:'Ventile'});
+// A WLAN measuring point that already carries a reading (Pset_Messpunkt.Gemessen_Datum).
+export function isMeasured(m) { return Boolean(m?.psets?.Pset_Messpunkt?.Gemessen_Datum); }
+const names = {IfcWall:'Wände', IfcSlab:'Decken und Böden', IfcRoof:'Dach', IfcBeam:'Balken', IfcColumn:'Stützen', IfcCovering:'Dämmung', IfcChimney:'Schornstein', IfcStairFlight:'Treppen', IfcMember:'Treppenholme', IfcRailing:'Geländer', IfcDoor:'Türen', IfcWindow:'Fenster', IfcOutlet:'Steckdosen', IfcSwitchingDevice:'Schalter', IfcLightFixture:'Beleuchtung', IfcCableSegment:'Leitungen', IfcPipeSegment:'Rohre', IfcDistributionChamberElement:'Schächte',IfcSensor:'Sensoren'};
+Object.assign(names, {IfcBuildingElementProxy:'Vorwände und Verkleidungen', IfcCableCarrierSegment:'Kabelkanäle', IfcCommunicationsAppliance:'Netzwerkgeräte', IfcElectricFlowStorageDevice:'Stromspeicher', IfcJunctionBox:'Verteilerdosen', IfcSanitaryTerminal:'Sanitär', IfcSolarDevice:'Solaranlage', IfcSpaceHeater:'Heizkörper', IfcUnitaryControlElement:'Regelung', IfcValve:'Ventile', IfcDiscreteAccessory:'Erdung'});
+// The building a component belongs to - its node under "Modell" (meta.gebaeude
+// from projekt.kurzname: "Matzen", "Schulze"). The lot and the outdoor WLAN
+// points belong to none; they hang under "Grundstück" directly.
+export function buildingOf(m) {
+  if (m.psets?.Pset_Grundstueck?.Art || m.geschoss === 'Grundstueck') return null;
+  return m.gebaeude || 'Haus';
+}
 export function groupPath(m) {
-  const category = m.typ === 'IfcFurniture' ? 'Einrichtung' : /Ifc(Wall|Slab|Roof|Beam|Column|Covering|Chimney|Stair|StairFlight|Door|Window)$/.test(m.typ) ? 'Baukörper' : 'Haustechnik';
+  const lot = m.psets?.Pset_Grundstueck?.Art;
+  if (lot) return [displayStorey(m), {Nachbargebaeude:'Nachbargebäude', Stellplaetze:'Stellplätze'}[lot] || lot];
+  // A further building keeps its real storeys in its own subtree.
+  if (m.gebaeude_geschoss) return [m.gebaeude_geschoss, ...groupPath({...m, gebaeude_geschoss:undefined, geschoss:m.gebaeude_geschoss}).slice(1)];
+  const category = m.typ === 'IfcFurniture' ? 'Einrichtung' : /Ifc(Wall|Slab|Roof|Beam|Column|Covering|Chimney|Stair|StairFlight|Door|Window|BuildingElementProxy)$/.test(m.typ) ? 'Baukörper' : 'Haustechnik';
+  const board = m.psets?.Pset_Verteiler;
+  if (board) return [displayStorey(m), 'Haustechnik', board.Name || 'Sicherungskasten'];
+  if (m.psets?.Pset_Messpunkt) return [displayStorey(m), 'Haustechnik', 'WLAN-Messpunkte', isMeasured(m) ? 'gemessen' : 'offen'];
   const heating = m.psets?.Pset_Heizkoerper;
-  const group = heating ? `Heizung ${heating.Raum || ''}`.trim() : m.psets?.Pset_Fotoeinrichtung?.Raum || names[m.typ] || (m.typ || 'Sonstige').replace(/^Ifc/, '');
+  const group = heating ? `Heizung ${heating.Raum || ''}`.trim() : m.psets?.Pset_Fotoeinrichtung?.Raum || (m.typ === 'IfcCovering' && m.art === 'FLOORING' ? 'Fußböden' : m.typ === 'IfcCovering' && m.art === 'SKIRTINGBOARD' ? 'Sockelleisten' : m.typ === 'IfcCovering' && m.art === 'CLADDING' ? 'Wandfliesen' : null) || names[m.typ] || (m.typ || 'Sonstige').replace(/^Ifc/, '');
   return [displayStorey(m), category, group];
 }
 export function buildTree(elements) {
-  const root = {id:'Haus', label:'Gesamtes Haus', children:[], keys:[]};
+  const root = {id:'Modell', label:'Modell', children:[], keys:[]};
   for (const e of elements) {
     let node = root; node.keys.push(e.key);
-    for (const label of groupPath(e.meta)) {
+    const building = buildingOf(e.meta);
+    for (const label of building ? [building, ...groupPath(e.meta)] : groupPath(e.meta)) {
       let child = node.children.find(c => c.label === label);
       if (!child) { child = {id:`${node.id}/${label}`, label, children:[], keys:[]}; node.children.push(child); }
       child.keys.push(e.key); node = child;
     }
     node.children.push({id:e.key, label:e.meta.name || 'Unbenanntes Bauteil', children:[], keys:[e.key]});
   }
-  const rank = {Dachgeschoss:0, Erdgeschoss:1, Kellergeschoss:2};
-  root.children.sort((a,b) => (rank[a.label]??3)-(rank[b.label]??3) || a.label.localeCompare(b.label,'de'));
+  // Buildings in the order they come (the house first, it is loaded first),
+  // the lot last; storeys top down inside each building.
+  root.children.sort((a,b) => (a.label === 'Grundstück') - (b.label === 'Grundstück'));
+  const rank = {Dachgeschoss:0, Obergeschoss:1, Erdgeschoss:2, Kellergeschoss:3};
+  for (const building of root.children) {
+    if (building.label === 'Grundstück') continue;
+    building.children.sort((a,b) => (rank[a.label]??4)-(rank[b.label]??4) || a.label.localeCompare(b.label,'de'));
+    // In the house the DG is the upper floor - it is called "OG" there. A
+    // building with a storey of that name keeps "Dachgeschoss".
+    const dg = building.children.find(c => c.label === 'Dachgeschoss');
+    if (dg && !building.children.some(c => c.label === 'Obergeschoss')) dg.display = 'DG / OG';
+  }
   return root;
 }
 export function checkboxState(keys, hidden) {

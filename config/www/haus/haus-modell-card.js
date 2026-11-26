@@ -52,8 +52,12 @@ class HausModellCard extends HTMLElement {
     this._frame.style.cssText =
       `width:100%;height:${config.hoehe || config.height || "640px"};` +
       "border:0;display:block";
-    // The viewer only needs scripts and same origin for postMessage.
-    this._frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    // Scripts and same origin for postMessage; popups for the buttons that
+    // open a PDF in a new tab (wp_datenblatt.pdf). Without allow-popups the
+    // browser swallows window.open silently, and the escape flag keeps the
+    // sandbox from following into the PDF tab, where the viewer would block it.
+    this._frame.setAttribute("sandbox",
+      "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
     card.appendChild(this._frame);
     this.replaceChildren(card);
 

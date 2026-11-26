@@ -10,7 +10,11 @@ export const main = document.querySelector("main");
 export const dropEl = document.getElementById("drop");
 export const infoEl = document.getElementById("info");
 
-export const renderer = new THREE.WebGLRenderer({ antialias: true });
+// On laptops with two graphics chips the browser otherwise likes to pick the
+// small one built into the processor - a fraction of the speed for the walk.
+export const renderer = new THREE.WebGLRenderer({
+  antialias: true, powerPreference: "high-performance",
+});
 renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 main.appendChild(renderer.domElement);
@@ -57,6 +61,11 @@ export function fit() {
 
 export function resize() {
   const w = main.clientWidth, h = main.clientHeight;
+  // Opened hidden (background tab, collapsed pane), <main> measures 0 x 0:
+  // aspect 0/0 = NaN would poison the camera and with it the clip plane
+  // uniform - three.js then throws on every frame and the loop dies. Keep
+  // the last size; the ResizeObserver calls again once there is room.
+  if (!w || !h) return;
   renderer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
@@ -69,3 +78,21 @@ document.getElementById("top").onclick = () => {
   camera.position.set(c.x, c.y + Math.max(s.x, s.z) * 1.6, c.z + 0.001);
   controls.target.copy(c); controls.update();
 };
+
+// ---------------------------------------------------------------- Redraw
+// The viewer draws only when something has changed, not 60 times a second
+// regardless: standing still, the realistic view would otherwise run
+// shadows, occlusion and antialiasing over and over for the same picture.
+// `invalidate` asks for the next frames; a few in a row, so that whatever a
+// change starts (damping, a texture, a layout pass) still reaches the screen.
+let pendingFrames = 2;
+export function invalidate(frames = 3) {
+  pendingFrames = Math.max(pendingFrames, frames);
+}
+export function takeFrame() {
+  if (pendingFrames <= 0) return false;
+  pendingFrames--;
+  return true;
+}
+// Damping, flights and every other camera move report through `change`.
+controls.addEventListener("change", () => invalidate());

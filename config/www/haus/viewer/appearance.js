@@ -15,7 +15,9 @@
  * switching is a pointer swap, no rebuilding. The surface colors are
  * assumptions, not survey data: the model knows "Aussenwand 30 cm", not the
  * paint. They are chosen to look like an ordinary plastered house with wooden
- * floors and are meant as a backdrop, not as a finish schedule.
+ * floors and are meant as a backdrop, not as a finish schedule. Where the
+ * model does know the finish - floors from the block `bodenbelaege` - belag.js
+ * draws it instead.
  *
  * "Neon" is the dark overview with glowing edges; its materials, stage and
  * bloom live in neon.js. Realistic wins over neon: walking from the neon view
@@ -26,8 +28,9 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { meta } from "haus/state.js";
+import { byStorey, meta } from "haus/state.js";
 import { mitRaster } from "haus/raster.js";
+import { bodenMaterial, daemmMaterial, istBoden, istDaemmplatte, istPflaster, istWandfliese, wandfliesenMaterial } from "haus/belag.js";
 import { drawNeon, ensureNeon, resetNeon, showNeonStage } from "haus/neon.js";
 import {
   camera, clipPlane, main, planLights, renderer, scene,
@@ -38,6 +41,10 @@ export let neon = false;
 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The sun does not move, so the shadow map only changes with what casts a
+// shadow: the model, the visible components and the section height.
+// `draw` notices that and renders the map anew only then.
+renderer.shadowMap.autoUpdate = false;
 
 // ------------------------------------------------------------ Surfaces
 // Colors per IFC class and material text. Slabs and roofs are colored per
@@ -48,6 +55,7 @@ const SURFACE = {
   cellar:    { color: 0xd6d2ca, roughness: 0.95 },   // masonry / concrete
   door:      { color: 0xf1efe9, roughness: 0.45 },   // white lacquer
   wood:      { color: 0xa7794a, roughness: 0.6 },
+  beech:     { color: 0xd6a26a, roughness: 0.5 },    // stair treads, photo 20261112_065219
   softwood:  { color: 0xc49a66, roughness: 0.7 },
   concrete:  { color: 0xb9b5ad, roughness: 0.9 },
   stone:     { color: 0xb0a99c, roughness: 0.85 },
@@ -56,9 +64,16 @@ const SURFACE = {
   device:    { color: 0xf2f2ee, roughness: 0.4 },
   ceramic:   { color: 0xf7f7f5, roughness: 0.15 },
   metal:     { color: 0x9aa0a4, roughness: 0.4, metalness: 0.6 },
+  steelTeal: { color: 0x2fb89a, roughness: 0.45, metalness: 0.3 },   // stair stringers, railing (photos 2026-11-22)
+  steelPrimer: { color: 0x7a3328, roughness: 0.6, metalness: 0.3 },  // primed steel column in DG-IW-4a (photo 020)
   cable:     { color: 0x303235, roughness: 0.6 },
   solar:     { color: 0x1f2a3a, roughness: 0.25, metalness: 0.3 },
   other:     { color: 0xd9d6cf, roughness: 0.8 },
+  marker:    { color: 0xe6007e, roughness: 0.5 },    // WLAN measuring points
+  unplaced:  { color: 0xd62828, roughness: 0.5 },    // sensors not yet surveyed
+  // Share of the lot (grundstueck.teilflaechen): translucent red, like the
+  // red hatching of the Aufteilungsplan, so the ground stays visible.
+  lotShare:  { color: 0xd62828, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false },
 };
 
 // Face colors for slabs: [top, underside, edge]. The top of the base slab is
@@ -77,36 +92,136 @@ const ROOF_FACES = [0x8e4a38, 0xf1eee8, 0xd8d2c6];
 function surfaceOf(m) {
   const type = m?.typ ?? "";
   const mat = m?.material ?? "";
+  // Measuring points are no devices: a signal colour, so they are found.
+  if (m?.psets?.Pset_Messpunkt) return "marker";
+  // A sensor that only knows its room stays red in every view until measured.
+  if (m?.psets?.Pset_Sensorlage?.Eingemessen === false) return "unplaced";
+  if (m?.psets?.Pset_Grundstueck?.Art === "Teilflaechen") return "lotShare";
   switch (type) {
     case "IfcWall": return /Keller|Beton/i.test(mat) ? "cellar" : "wall";
     case "IfcDoor": return "door";
-    case "IfcStairFlight": return /Holz/i.test(mat) ? "wood" : "concrete";
-    case "IfcBeam": return "softwood";
+    case "IfcStairFlight":
+      return /Buche/i.test(mat) ? "beech" : /Holz/i.test(mat) ? "wood" : "concrete";
+    case "IfcBeam": case "IfcColumn": return /Stahl/i.test(mat) ? "steelPrimer" : "softwood";
+    case "IfcMember": case "IfcRailing":
+      return /tuerkis/i.test(mat) ? "steelTeal" : "metal";
     case "IfcChimney": return "chimney";
     case "IfcCovering": return "eps";
-    case "IfcFurniture": return "wood";
+    // Sanitary parts are furniture in the model too (WC bowl, flush plate).
+    case "IfcFurniture":
+      return /Keramik/i.test(mat) ? "ceramic"
+        : /Kunststoff weiss|Spuelkasten/i.test(mat) ? "device" : "wood";
     case "IfcSanitaryTerminal": return "ceramic";
     case "IfcSpaceHeater": case "IfcUnitaryControlElement": return "device";
     case "IfcSolarDevice": return "solar";
-    case "IfcPipeSegment": case "IfcValve": return "metal";
+    case "IfcPipeSegment": case "IfcValve": case "IfcDiscreteAccessory": return "metal";
     case "IfcCableSegment": case "IfcCableCarrierSegment": return "cable";
     case "IfcOutlet": case "IfcSwitchingDevice": case "IfcSensor":
     case "IfcJunctionBox": case "IfcCommunicationsAppliance":
     case "IfcElectricFlowStorageDevice": return "device";
+    case "IfcBuildingElementProxy":    // installation wall, pipe boxing
+      return /Fliese|gefliest/i.test(mat) ? "ceramic"
+        : /tapeziert|Putz/i.test(mat) ? "wall" : "other";
     default: return /Stein/i.test(mat) ? "stone" : "other";
   }
 }
 
 const shared = new Map();
-function standard(key) {
-  if (!shared.has(key)) {
-    shared.set(key, mitRaster(new THREE.MeshStandardMaterial({
-      metalness: 0, ...SURFACE[key], clippingPlanes: [clipPlane],
-      side: THREE.DoubleSide,
+function standard(key, side = THREE.DoubleSide) {
+  const id = `${key}:${side}`;
+  if (!shared.has(id)) {
+    shared.set(id, mitRaster(new THREE.MeshStandardMaterial({
+      metalness: 0, ...SURFACE[key], clippingPlanes: [clipPlane], side,
     })));
-    shared.get(key).userData.own = false;
+    shared.get(id).userData.own = false;
   }
-  return shared.get(key);
+  return shared.get(id);
+}
+
+// ------------------------------------------------------------ Orientation
+// Furniture and devices are drawn from the front only. Double sided, the
+// underside of a table leg that stands exactly on the floor flickers up
+// through the floor covering, and every inner face of overlapping parts
+// shows through the outer one where the depth buffer is unsure - the
+// furniture looked translucent. Single sided needs closed bodies whose faces
+// all point outwards; build_ifc.py writes them so, but the glTF export turns
+// the triangle sets around and leaves extruded bodies as they are. So the
+// viewer settles it itself: per body (triangles connected by shared corner
+// positions) the signed volume, and a body with negative volume is turned.
+// Parts that only touch become one body; their windings agree (one helper,
+// one export), so the sum of their volumes has the right sign.
+// Open surfaces (a foil, a plane, an open pipe end) keep both sides. Walls, slabs and the like stay double sided anyway:
+// the section plane cuts them open, and the cut has to look solid.
+const STRUCTURE = new Set([
+  "IfcWall", "IfcSlab", "IfcRoof", "IfcCovering", "IfcChimney", "IfcBeam",
+  "IfcColumn", "IfcStairFlight", "IfcMember", "IfcRailing", "IfcWindow", "IfcDoor", "IfcCivilElement",
+  "IfcGeographicElement", "IfcOpeningElement", "IfcSpace",
+]);
+const closedShell = new WeakMap();   // geometry -> true / false
+
+function orientOutward(g) {
+  if (closedShell.has(g)) return closedShell.get(g);
+  const pos = g.attributes.position, idx = g.index;
+  if (!pos || !idx) { closedShell.set(g, false); return false; }
+  // Corner identity by position: the export writes separate vertices per face.
+  const ids = new Map(), vid = new Int32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Math.round(pos.getX(i) * 1e5)},${Math.round(pos.getY(i) * 1e5)},`
+      + `${Math.round(pos.getZ(i) * 1e5)}`;
+    if (!ids.has(k)) ids.set(k, ids.size);
+    vid[i] = ids.get(k);
+  }
+  const parent = Int32Array.from({ length: ids.size }, (_, i) => i);
+  const root = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const n = idx.count / 3;
+  for (let t = 0; t < n; t++) {
+    const a = root(vid[idx.getX(3 * t)]);
+    for (const j of [1, 2]) {
+      const b = root(vid[idx.getX(3 * t + j)]);
+      if (a !== b) parent[b] = a;
+    }
+  }
+  const bodies = new Map();
+  for (let t = 0; t < n; t++) {
+    const r = root(vid[idx.getX(3 * t)]);
+    if (!bodies.has(r)) bodies.set(r, []);
+    bodies.get(r).push(t);
+  }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  let closed = true, changed = false;
+  for (const tris of bodies.values()) {
+    // Closed: the area vectors of a closed surface add up to zero, however
+    // its parts touch (T-joints between a leg and a frame included). An open
+    // surface leaves its own area as remainder. Tolerance 0.1 % of the area.
+    const sum = new THREE.Vector3(), cross = new THREE.Vector3();
+    let volume = 0, area = 0;
+    for (const t of tris) {
+      a.fromBufferAttribute(pos, idx.getX(3 * t));
+      b.fromBufferAttribute(pos, idx.getX(3 * t + 1));
+      c.fromBufferAttribute(pos, idx.getX(3 * t + 2));
+      volume += a.dot(cross.crossVectors(b, c)) / 6;
+      cross.crossVectors(b.sub(a), c.sub(a));
+      sum.add(cross);
+      area += cross.length();
+    }
+    if (!(area > 0) || sum.length() > 1e-3 * area) { closed = false; continue; }
+    if (volume >= 0) continue;
+    const nrm = g.attributes.normal, flipped = new Set();
+    for (const t of tris) {
+      const i1 = idx.getX(3 * t + 1), i2 = idx.getX(3 * t + 2);
+      idx.setX(3 * t + 1, i2);
+      idx.setX(3 * t + 2, i1);
+      for (let j = 0; j < 3; j++) flipped.add(idx.getX(3 * t + j));
+    }
+    if (nrm) for (const i of flipped) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
+    changed = true;
+  }
+  if (changed) {
+    idx.needsUpdate = true;
+    if (g.attributes.normal) g.attributes.normal.needsUpdate = true;
+  }
+  closedShell.set(g, closed);
+  return closed;
 }
 
 const vertexColored = mitRaster(new THREE.MeshStandardMaterial({
@@ -151,17 +266,24 @@ function paintByNormal(mesh, [top, bottom, edge]) {
 }
 
 function realMaterialFor(mesh, m) {
+  const type = m?.typ ?? "";
+  // Mirrored nodes would turn front and back; the export writes none, so a
+  // mirrored mesh simply stays double sided.
+  const side = !STRUCTURE.has(type) && mesh.matrixWorld.determinant() > 0
+    && orientOutward(mesh.geometry) ? THREE.FrontSide : THREE.DoubleSide;
   if (mesh.userData.surfaceColor) {
     return new THREE.MeshStandardMaterial({
       color: mesh.userData.surfaceColor, roughness: 0.7,
-      clippingPlanes: [clipPlane], side: THREE.DoubleSide,
+      clippingPlanes: [clipPlane], side,
     });
   }
-  const type = m?.typ ?? "";
   const glazed = type === "IfcWindow" || /glas/i.test(m?.material ?? "");
   if (type === "IfcOpeningElement" || type === "IfcSpace") return hidden;
   if (glazed) return glass();
   if (type === "IfcLightFixture") return lamp;
+  if (istBoden(m) || istPflaster(m)) return bodenMaterial(mesh, m);
+  if (istDaemmplatte(m)) return daemmMaterial(mesh, m);
+  if (istWandfliese(m)) return wandfliesenMaterial(mesh, m);
   if (type === "IfcSlab") {
     paintByNormal(mesh, SLAB_FACES[m?.gruppe] ?? SLAB_FACES._default);
     return vertexColored;
@@ -173,15 +295,32 @@ function realMaterialFor(mesh, m) {
     door.userData = {};
     return door;
   }
-  return standard(surfaceOf(m));
+  return standard(surfaceOf(m), side);
 }
 
 // ------------------------------------------------------------ Light
 export const realLights = new THREE.Group();
 
-// Sun from the south-west in the afternoon, about 40 degrees high. glTF axes:
-// X = east, Y = up, Z = south.
+// Sun from the south-west in the afternoon, about 40 degrees high - in true
+// compass directions. glTF axes follow the model: X = model X ("east" of the
+// plans), Y = up, Z = -model Y. Model Y lies `north` degrees east of true
+// north (Pset_Geolage, travelling on the lot boundary), so the sun vector is
+// turned by that angle before it is used.
+const SUN_AZIMUTH = 225, SUN_ELEVATION = 40;
 const SUN_DIRECTION = new THREE.Vector3(-0.55, 0.64, 0.54).normalize();
+export function sunDirection(azimuth, elevation, north = 0) {
+  const rad = Math.PI / 180, flat = Math.cos(elevation * rad);
+  const e = flat * Math.sin(azimuth * rad), n = flat * Math.cos(azimuth * rad);
+  const s = Math.sin(north * rad), c = Math.cos(north * rad);
+  return new THREE.Vector3(e * c - n * s, Math.sin(elevation * rad), -(e * s + n * c));
+}
+export function trueNorth() {
+  for (const m of Object.values(meta)) {
+    const north = m.psets?.Pset_Geolage?.Nordrichtung_grad;
+    if (Number.isFinite(north)) return north;
+  }
+  return 0;
+}
 const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -227,14 +366,30 @@ const skyTexture = (() => {
 })();
 
 // ------------------------------------------------------------ Model
+// Lowest point of a storey: once the section lies below it, nothing of the
+// storey is left to see and its lamps go dark.
+const floors = new Map();
+function storeyFloor(storey) {
+  if (!floors.has(storey)) {
+    const box = new THREE.Box3();
+    for (const mesh of byStorey.get(storey) ?? []) box.expandByObject(mesh);
+    floors.set(storey, box.isEmpty() ? -Infinity : box.min.y);
+  }
+  return floors.get(storey);
+}
+
 export function prepare(root, bbox) {
   root.updateMatrixWorld(true);
   fixtureLights.clear();
+  floors.clear();
+  shadowKey = null;
   root.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.userData.gid ? meta[o.userData.gid] : null;
     o.userData.planMaterial = o.material;
     o.userData.realMaterial = realMaterialFor(o, m);
+    // The glb gives a lot share no colour; plan view takes the red one too.
+    if (surfaceOf(m) === "lotShare") o.userData.planMaterial = o.userData.realMaterial;
     const transparent = o.userData.realMaterial.transparent;
     o.castShadow = !transparent;
     o.receiveShadow = true;
@@ -245,6 +400,8 @@ export function prepare(root, bbox) {
       const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
       const bulb = new THREE.PointLight(0xffe0b8, 4, 5, 2);
       bulb.position.copy(p).y -= 0.25;
+      bulb.userData.fixture = o;
+      bulb.userData.floor = storeyFloor(o.userData.geschoss);
       fixtureLights.add(bulb);
     }
   });
@@ -252,12 +409,16 @@ export function prepare(root, bbox) {
   // Shadow frustum around the whole house: bounding sphere, seen from the sun.
   const sphere = bbox.getBoundingSphere(new THREE.Sphere());
   sun.target.position.copy(sphere.center);
-  sun.position.copy(sphere.center).addScaledVector(SUN_DIRECTION, sphere.radius * 2);
+  // The sun stands far enough back that the neighbouring house (7.5 m to the
+  // south, outside the frame) lies between it and the house and casts its
+  // shadow too.
+  SUN_DIRECTION.copy(sunDirection(SUN_AZIMUTH, SUN_ELEVATION, trueNorth()));
+  sun.position.copy(sphere.center).addScaledVector(SUN_DIRECTION, sphere.radius * 6);
   const cam = sun.shadow.camera;
   cam.left = cam.bottom = -sphere.radius;
   cam.right = cam.top = sphere.radius;
   cam.near = sphere.radius * 0.5;
-  cam.far = sphere.radius * 3.5;
+  cam.far = sphere.radius * 7.5;
   cam.updateProjectionMatrix();
 
   resetNeon(root, bbox);
@@ -289,6 +450,15 @@ function apply(root = current) {
   renderer.toneMapping = realistic ? THREE.ACESFilmicToneMapping
                                    : THREE.NoToneMapping;
   renderer.toneMappingExposure = 1.05;
+  // Translate every shader of the new look at once, not object by object
+  // as it first comes into view: otherwise each turn of the head in the
+  // walk could stall for a few hundred milliseconds on a fresh shader.
+  if (realistic) {
+    updateFixtureLights();
+    renderer.compile(scene, camera);
+  } else if (glowing) {
+    renderer.compile(scene, camera);
+  }
 }
 
 export function setRealistic(on) {
@@ -324,18 +494,81 @@ ao.overrideVisibility = () => {
     if (o.isSprite || (o.isMesh && o.material.transparent)) o.visible = false;
   });
 };
+// The occlusion is soft shading over a few decimetres, it does not need every
+// pixel: at half resolution it looks the same and costs about a third of the
+// frame less. The scene itself stays at full resolution.
+const aoSetSize = ao.setSize.bind(ao);
+ao.setSize = (w, h) => aoSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
 composer.addPass(ao);
 composer.addPass(new OutputPass());
+// For measuring from the outside (tests, fault finding), like window.houseModel.
+export const realisticPasses = { composer, ao };
 
+// Resolution of the realistic view, as a share of the screen's. Lowered only
+// when a machine cannot keep up (`adaptResolution`), raised again when it can.
+let resolutionScale = 1;
 function resizeComposer() {
-  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setPixelRatio(renderer.getPixelRatio() * resolutionScale);
   composer.setSize(main.clientWidth, main.clientHeight);
 }
 new ResizeObserver(resizeComposer).observe(main);
 resizeComposer();
 
+// Lamps light only the storeys that can be seen: a point light costs on every
+// lit surface of the scene, also in a storey hidden in the tree or cut away
+// by the section. Off are the lamps whose fixture is hidden and those whose
+// storey lies wholly above the section. (A changed number of lamps compiles
+// the shaders anew once; three.js keeps them for the next time.)
+function updateFixtureLights() {
+  const cut = clipPlane.constant;
+  let changed = false;
+  for (const bulb of fixtureLights.children) {
+    const on = bulb.userData.fixture.visible && bulb.userData.floor < cut;
+    if (bulb.visible !== on) { bulb.visible = on; changed = true; }
+  }
+  return changed;
+}
+
+// Frame times of the walk, measured in the render loop. A second at under
+// ~30 frames per second lowers the resolution a step (to 3/4 of the screen's
+// at the lowest); a second at over ~60 raises it again. A fast machine never
+// leaves full resolution; a slow one walks smoothly instead of stuttering.
+let frameTimes = [];
+export function adaptResolution(dt) {
+  if (!realistic) return;
+  frameTimes.push(dt);
+  if (frameTimes.reduce((a, b) => a + b, 0) < 1) return;
+  const sorted = frameTimes.sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1];
+  frameTimes = [];
+  const scale = median > 1 / 30 ? Math.max(0.75, resolutionScale - 0.125)
+    : median < 1 / 60 ? Math.min(1, resolutionScale + 0.125) : resolutionScale;
+  if (scale === resolutionScale) return;
+  resolutionScale = scale;
+  resizeComposer();
+}
+export const resolution = () => resolutionScale;
+
+// Fingerprint of everything that shapes the shadow map: section height and
+// which meshes are shown. Cheap next to a frame - one pass over the meshes.
+let shadowKey = null;
+function updateShadows() {
+  let key = clipPlane.constant;
+  current?.traverse((o) => {
+    if (o.isMesh) key = (key * 31 + (o.visible ? 1 : 2)) % 1e12;
+  });
+  if (key === shadowKey) return;
+  shadowKey = key;
+  renderer.shadowMap.needsUpdate = true;
+}
+
 export function draw() {
-  if (realistic) composer.render();
+  if (realistic) {
+    // More or fewer lamps: every lit shader anew, again all at once.
+    if (updateFixtureLights()) renderer.compile(scene, camera);
+    updateShadows();
+    composer.render();
+  }
   else if (neon) drawNeon();
   else renderer.render(scene, camera);
 }

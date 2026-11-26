@@ -63,6 +63,19 @@
     </details>
   </section>
 
+  <section id="wpSection">
+    <details class="fold">
+    <summary><h2>Wärmepumpe</h2></summary>
+    <div id="wpKennwerte" class="measure-output">Kennwerte werden geladen …</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button id="wpPdf" type="button">Datenblatt für Anbieter (PDF)</button>
+    </div>
+    <div class="measure-output">Heizlast, Heizkörper, Jahresenergie aus Modell und
+      Brennerstunden. Erzeugt von werkzeuge/wp_datenblatt.py (auch in bauen.py);
+      das PDF liegt neben dem Viewer.</div>
+    </details>
+  </section>
+
   <section>
     <details class="fold">
     <summary><h2>Koordinaten &amp; Maß</h2></summary>
@@ -101,8 +114,11 @@
       <select id="walkStorey" aria-label="Geschoss zum Betreten"></select>
       <button id="walk">Betreten</button>
     </div>
-    <div class="dim">WASD laufen &middot; Maus schauen &middot; Umschalt rennen
-      &middot; Esc zurück</div>
+    <div class="dim keys-only">WASD laufen &middot; Maus schauen &middot; Umschalt rennen
+      &middot; Esc oder „Zurück“ oben rechts beendet &middot; Doppelklick wählt ein Bauteil</div>
+    <div class="dim touch-only">Stick unten links laufen, über den Ring
+      hinaus rennen &middot; Wischen schauen &middot; Doppeltipp wählt ein
+      Bauteil &middot; Zurück oben rechts</div>
     <label class="field">Körpergröße
       <input type="number" id="bodyHeight" min="1.20" max="2.20" step="0.01"
              value="1.87"> m</label>
@@ -111,9 +127,9 @@
       <span id="fovValue">90°</span></label>
     <label class="row"><input type="checkbox" id="realistic" checked>
       <span>Realistisch (Licht, Schatten, Oberflächen)</span></label>
-    <label class="row"><input type="checkbox" id="labels" checked>
+    <label class="row"><input type="checkbox" id="labels">
       <span>Wände beschriften</span></label>
-    <label class="row"><input type="checkbox" id="roomNames" checked>
+    <label class="row"><input type="checkbox" id="roomNames">
       <span>Raumnamen anzeigen</span></label>
     <label class="row"><input type="checkbox" id="readings" checked>
       <span>Messwerte anzeigen</span></label>
@@ -130,6 +146,11 @@
       <span><i class="wlan-dot" style="background:#ffd400"></i>2,4 GHz</span></label>
     <label class="row"><input type="checkbox" id="wlan5">
       <span><i class="wlan-dot" style="background:#18b84a"></i>5 GHz</span></label>
+    <div class="measure-output">Messpunkte (magenta) – gemessene sind beim Start aus:</div>
+    <label class="row"><input type="checkbox" id="pointsOpen" checked>
+      <span>Messpunkte offen</span></label>
+    <label class="row"><input type="checkbox" id="pointsMeasured">
+      <span>Messpunkte gemessen</span></label>
     <div class="measure-output">Access Points – abgeschaltete versorgen
       keinen Punkt mehr:</div>
     <div id="wlanAps"></div>
@@ -143,6 +164,37 @@
       darunter kein Punkt</div>
     <div id="wlanStatus" class="measure-output">Aus – Häkchen setzen zum Rechnen</div>
     <div id="wlanRooms"></div>
+    </details>
+  </section>
+
+  <section>
+    <details class="fold">
+    <summary><h2>Funkverbindungen</h2></summary>
+    <div class="measure-output">Wie gut jedes Gerät seinen besten Partner hört –
+      nicht, mit wem es gerade spricht: Zigbee den Elternknoten bzw. besten
+      Router, WLAN seinen Access Point, BLE den besten Empfänger. Stand aus
+      Home Assistant (werkzeuge/ha_funk.py). Blass = nur der Raum ist bekannt.</div>
+    <label class="row"><input type="checkbox" id="funkOn">
+      <span>Verbindungen zeigen</span></label>
+    <label class="row"><input type="checkbox" id="funkZigbee" checked>
+      <span>Zigbee (LQI)</span></label>
+    <label class="row"><input type="checkbox" id="funkWlan" checked>
+      <span>WLAN (dBm)</span></label>
+    <label class="row"><input type="checkbox" id="funkBle" checked>
+      <span>BLE (dBm)</span></label>
+    <label class="row"><input type="checkbox" id="funkRechnung" checked>
+      <span>berechnet: Thread zur tado-Bridge, BLU-Kontakte zum Gateway, FYTA zum Hub (gestrichelt)</span></label>
+    <label class="row"><input type="checkbox" id="funkMore">
+      <span>weitere mögliche Partner (dünn)</span></label>
+    <div class="legend"><i style="background:#18b84a"></i>gut · LQI ≥ 100, WLAN ≥ −67, BLE ≥ −80</div>
+    <div class="legend"><i style="background:#f0a500"></i>mäßig · LQI ≥ 50, WLAN ≥ −75, BLE ≥ −90</div>
+    <div class="legend"><i style="background:#d62828"></i>schlecht</div>
+    <div class="legend"><i style="background:#8a9499"></i>ohne Pegel / nicht erreichbar</div>
+    <div class="legend"><i style="background:#0d5c63;transform:rotate(45deg)"></i>Koordinator, Access Point, Empfänger</div>
+    <div class="legend">berechnet: Farbe nach Reserve über der Empfindlichkeit · gut ≥ 20 dB, mäßig ≥ 10 dB (Block <code>funk.strecken</code>)</div>
+    <div class="legend"><i style="background:#6a4c93;transform:rotate(45deg)"></i>Zentrale einer berechneten Strecke</div>
+    <div id="funkStatus" class="measure-output">Aus – Häkchen setzen zum Laden</div>
+    <div id="funkList"></div>
     </details>
   </section>
 
@@ -182,8 +234,51 @@
   </div>
   <div id="info" role="status" aria-live="polite"></div>
   <div id="crosshair" hidden></div>
+  <div id="walkStick" aria-hidden="true"><div id="walkKnob"></div></div>
+  <button id="walkExit" type="button">Zurück</button>
 </main>
 
+<script>
+/* Waermepumpen-Abschnitt. wp_datenblatt.pdf und .json liegen neben dem Viewer
+   (werkzeuge/wp_datenblatt.py). Unter file:// blockiert der Browser fetch,
+   dann bleibt nur der Link. Fehlt die JSON ueber http, verschwindet der
+   Abschnitt. ha_export.py kopiert beides nach Home Assistant, wenn es da ist;
+   dort oeffnet window.open nur, weil die Karte allow-popups setzt. */
+(function () {
+  var q = location.search.replace(/^\?/, "");
+  var box = document.getElementById("wpKennwerte");
+  document.getElementById("wpPdf").addEventListener("click", function () {
+    window.open("wp_datenblatt.pdf" + (q ? "?" + q : ""), "_blank", "noopener");
+  });
+  if (location.protocol === "file:") {
+    box.textContent = "Kennwerte nur über http; das PDF öffnet trotzdem.";
+    return;
+  }
+  function zahl(x, st) {
+    return x == null ? "–" : x.toLocaleString("de-DE",
+      {minimumFractionDigits: st, maximumFractionDigits: st});
+  }
+  fetch("wp_datenblatt.json" + (q ? "?" + q : ""), {cache: "no-store"})
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (k) {
+      var t = zahl(k.norm_aussentemperatur, 0) + " °C";
+      box.textContent = "";
+      [
+        "Heizlast Modell " + zahl(k.heizlast_modell_kw, 1) + " kW bei " + t +
+          " (" + zahl(k.heizlast_spanne_kw[0], 1) + "–" + zahl(k.heizlast_spanne_kw[1], 1) + ")",
+        "Heizlast gemessen " + zahl(k.heizlast_messung_kw, 1) + " kW (Tagesmittel)",
+        "Vorlauf nötig " + zahl(k.vorlauf_max, 0) + " °C je Raum, " +
+          zahl(k.vorlauf_gebaeude, 0) + " °C fürs Haus (5 K Spreizung)",
+        "Wärme/Jahr " + zahl(k.waerme_jahr_kwh, 0) + " kWh, Strom bei JAZ " +
+          zahl(k.jaz, 1) + " ≈ " + zahl(k.strom_jaz_kwh, 0) + " kWh",
+        "Stand " + k.stand
+      ].forEach(function (z) {
+        var d = document.createElement("div"); d.textContent = z; box.appendChild(d);
+      });
+    })
+    .catch(function () { document.getElementById("wpSection").hidden = true; });
+})();
+</script>
 <!-- modules:start -->
 <script>
 /* The import map is built here instead of sitting statically in the document -
@@ -205,9 +300,9 @@
    The map is inserted before the first module load, as the spec requires. A
    module missing from MODULES fails loudly: its specifier stays unresolved. */
 (function () {
-  var MODULES = ["state", "scene", "section", "raster", "appearance", "tree",
-                 "wlan", "filter", "labels", "readings", "neon", "walk", "hud",
-                 "selection", "loading", "measurements", "viewer"];
+  var MODULES = ["state", "scene", "section", "raster", "belag", "appearance", "tree",
+                 "wlan", "funk", "filter", "labels", "readings", "neon", "walk", "hud",
+                 "selection", "loading", "measurements", "tour", "viewer"];
   var q = location.search.replace(/^\?/, "");
   q = q ? "?" + q : "";
   var embedded = document.getElementById("embeddedModules");

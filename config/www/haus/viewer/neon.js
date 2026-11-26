@@ -47,19 +47,21 @@ const STYLE = {
   heat:      { glow: 0xff6a3d, power: 1.6, layer: "technik" },
   cable:     { glow: 0xff4fd8, power: 1.5, layer: "technik" },
   device:    { glow: 0x4dffb8, power: 1.3, layer: "technik" },
+  unplaced:  { glow: 0xff3b3b, power: 1.6, layer: "technik" },   // sensor not yet surveyed
   other:     { fill: 0x1a2840, opacity: 0.6, edge: 0x4f7396, power: 0.8, width: 1 },
 };
 
 function styleOf(m) {
+  if (m?.psets?.Pset_Sensorlage?.Eingemessen === false) return "unplaced";
   switch (m?.typ ?? "") {
     case "IfcWall": return "wall";
     case "IfcSlab": return "slab";
     case "IfcRoof": return "roof";
-    case "IfcBeam": return "beam";
-    case "IfcCovering": return "insulation";
+    case "IfcBeam": case "IfcColumn": return "beam";
+    case "IfcCovering": return m.art === "FLOORING" ? "slab" : "insulation";
     case "IfcSolarDevice": return "solar";
     case "IfcChimney": return "chimney";
-    case "IfcStairFlight": return "stair";
+    case "IfcStairFlight": case "IfcMember": case "IfcRailing": return "stair";
     case "IfcFurniture": return "furniture";
     case "IfcSanitaryTerminal": return "sanitary";
     case "IfcLightFixture": return "lamp";
@@ -209,7 +211,8 @@ function area(points) {
 function readRooms() {
   rooms.length = 0;
   for (const [gid, m] of Object.entries(meta)) {
-    if (m.typ !== "IfcSpace" || !m.umriss?.length) continue;
+    // The HUD walks the house; the neighbour's rooms stay out of it.
+    if (m.typ !== "IfcSpace" || !m.umriss?.length || m.gebaeude_geschoss) continue;
     const s = m.psets?.Pset_Schild;
     if (!s) continue;
     rooms.push({
@@ -345,7 +348,8 @@ export function markRoom(room) {
 // ------------------------------------------------------------ Build
 let root = null, box = null, built = false;
 const edges = [];     // { mesh, line }
-const layersOff = new Set();
+// "licht" (floor glow and lamp halos) is off until switched on.
+const layersOff = new Set(["licht"]);
 
 function clearGroup(group) {
   for (const o of [...group.children]) {
@@ -439,8 +443,8 @@ function applyLayers() {
   for (const { mesh, line } of edges) {
     line.visible = mesh.visible && !layersOff.has(mesh.userData.neonLayer);
   }
-  roomGroup.visible = !layersOff.has("raeume");
-  lampGroup.visible = !layersOff.has("raeume");
+  roomGroup.visible = !layersOff.has("licht");
+  lampGroup.visible = !layersOff.has("licht");
 }
 
 export function setLayer(name, on) {

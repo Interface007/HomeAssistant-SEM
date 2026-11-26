@@ -17,17 +17,17 @@ import { makeLabel } from "haus/labels.js";
 
 const STALE_S = 3600;   // from here on a value counts as old
 
-const SHORT = { Temperatur: "", Feuchte: "", Batterie: "Batt " };
+const SHORT = { Temperatur: "", Feuchte: "", Batterie: "Batt ", CO2: "", Bodenfeuchte: "Erde ", Wasser: "", Schallpegel: "" };
 // Two kinds of roles: readings become a label on the component, states color
 // it in. A window contact needs no label - the color already says everything,
 // and a label on every window would only be noise.
-const READING_ROLES = new Set(["Temperatur", "Feuchte", "Batterie"]);
+const READING_ROLES = new Set(["Temperatur", "Feuchte", "CO2", "Bodenfeuchte", "Wasser", "Schallpegel", "Batterie"]);
 const WINDOW = { closed: 0x3f7d9c, open: 0xe0a615, tilted: 0xc0392b };
 const TILT_THRESHOLD = 5;   // degrees; below this the window is not tilted
 // Reading order, independent of how the properties sit in the pset - those
 // arrive alphabetically from the sidecar file and would otherwise start with
 // the battery.
-const ROLE_ORDER = ["Temperatur", "Feuchte", "Batterie"];
+const ROLE_ORDER = ["Wasser", "CO2", "Temperatur", "Feuchte", "Bodenfeuchte", "Schallpegel", "Batterie"];
 
 function germanNumber(s) {
   return /^-?\d+([.,]\d+)?$/.test(s) ? s.replace(".", ",") : s;
@@ -82,7 +82,10 @@ export function labelDevices() {
       for (const [role, entity] of entries) {
         const r = readings.get(entity);
         const short = SHORT[role] ?? `${role} `;
-        parts.push(r ? `${short}${germanNumber(r.value)} ${r.unit}`.trim()
+        // A leak sensor reports on/off; as a label that has to read as words.
+        const value = r && role === "Wasser"
+          ? (readsOpen(r.value) ? "NASS" : "trocken") : r && germanNumber(r.value);
+        parts.push(r ? `${short}${value} ${r.unit}`.trim()
                      : `${short}—`.trim());
         if (r?.age != null) {
           youngest = youngest == null ? r.age : Math.min(youngest, r.age);

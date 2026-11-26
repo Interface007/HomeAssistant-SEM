@@ -31,6 +31,10 @@ export function setBbox(value) { bbox = value; }
 export const byType = new Map();     // component group -> Mesh[]
 export const groupColor = new Map(); // component group -> color (for the legend)
 export const byStorey = new Map();   // storey -> Mesh[]
+// Storey keys that are not the house: the lot, and every further building
+// (meta.gebaeude_geschoss set, e.g. "Schulze"). Left out of camera frame,
+// section, walking and the storey list; filled by `install`.
+export const outsideStoreys = new Set(["Grundstueck"]);
 export const byGid = new Map();      // GlobalId -> Mesh[] (for the state color)
 export const collidables = [];       // meshes checked against while walking
 export const wallLabels = new THREE.Group();    // wall names

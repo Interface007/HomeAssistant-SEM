@@ -249,9 +249,14 @@ spi:
   clk_pin: 13
   mosi_pin: 14
 
+globals:
+  - id: clean_cycles
+    type: int
+    initial_value: '0'
+
 display:
-  - platform: waveshare_epaper
-    model: 7.50inv2alt
+  - platform: epaper_spi
+    model: Waveshare-7.5in-bV2-BWR
     id: epaperdisplay
     cs_pin: 15
     dc_pin: 27
@@ -261,6 +266,11 @@ display:
     update_interval: 15min
 
     lambda: |-
+      if (id(clean_cycles) > 0) {
+        it.fill(id(clean_cycles) % 2 ? COLOR_ON : COLOR_OFF);
+        return;
+      }
+
       // Ensure each frame starts from a clean white canvas.
       it.fill(COLOR_OFF);
 
@@ -782,5 +792,15 @@ time:
     timezone: Europe/Berlin
 
 button:
-  - platform: restart
-    name: "${friendly_name} Restart"
+  - platform: template
+    name: "Clean E-Paper"
+    on_press:
+      - lambda: 'id(clean_cycles) = 6;'
+      - while:
+          condition:
+            lambda: 'return id(clean_cycles) > 0;'
+          then:
+            - component.update: epaperdisplay   
+            - delay: 40s
+            - lambda: 'id(clean_cycles)--;'
+      - component.update: epaperdisplay

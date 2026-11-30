@@ -17,6 +17,8 @@
  *        type: custom:haus-modell-card
  *        url: /local/haus_viewer.html
  *        hoehe: 640px
+ *        fokus: true             # optional: turn to sensors that change
+ *        fokus_messwerte: false  # optional: only windows and leaks, no readings
  *
  * After loading, the viewer announces itself which entities it needs - so the
  * card does not have to be configured twice.
@@ -47,17 +49,23 @@ class HausModellCard extends HTMLElement {
     // (labels current, colors not). The viewer passes the suffix on to
     // haus.glb, haus.meta.json, viewer.css and its modules.
     const stamp = config.version ?? Date.now();
+    // `fokus` / `fokus_messwerte` switch "Hinsehen bei Änderung" (focus.js)
+    // from the card configuration; left out, the viewer's own switch applies.
+    const flags = ["fokus", "fokus_messwerte"]
+      .filter((k) => typeof config[k] === "boolean")
+      .map((k) => `&${k}=${config[k] ? 1 : 0}`).join("");
     this._frame.src = config.url
-      + (config.url.includes("?") ? "&" : "?") + "v=" + stamp;
+      + (config.url.includes("?") ? "&" : "?") + "v=" + stamp + flags;
     this._frame.style.cssText =
       `width:100%;height:${config.hoehe || config.height || "640px"};` +
       "border:0;display:block";
-    // Scripts and same origin for postMessage; popups for the buttons that
-    // open a PDF in a new tab (wp_datenblatt.pdf). Without allow-popups the
-    // browser swallows window.open silently, and the escape flag keeps the
-    // sandbox from following into the PDF tab, where the viewer would block it.
+    // Scripts and same origin for postMessage. The links in "Berichte" open a
+    // PDF by navigating the whole tab (target=_top), not by a popup: Chrome
+    // shows no PDF inside a sandboxed frame, and popups were blocked where
+    // an old copy of this card was cached. Top navigation only on a click
+    // (by-user-activation), so the viewer cannot leave the dashboard by itself.
     this._frame.setAttribute("sandbox",
-      "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+      "allow-scripts allow-same-origin allow-top-navigation-by-user-activation");
     card.appendChild(this._frame);
     this.replaceChildren(card);
 

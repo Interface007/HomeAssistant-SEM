@@ -7,6 +7,7 @@ export function displayStorey(m) {
 export function isMeasured(m) { return Boolean(m?.psets?.Pset_Messpunkt?.Gemessen_Datum); }
 const names = {IfcWall:'Wände', IfcSlab:'Decken und Böden', IfcRoof:'Dach', IfcBeam:'Balken', IfcColumn:'Stützen', IfcCovering:'Dämmung', IfcChimney:'Schornstein', IfcStairFlight:'Treppen', IfcMember:'Treppenholme', IfcRailing:'Geländer', IfcDoor:'Türen', IfcWindow:'Fenster', IfcOutlet:'Steckdosen', IfcSwitchingDevice:'Schalter', IfcLightFixture:'Beleuchtung', IfcCableSegment:'Leitungen', IfcPipeSegment:'Rohre', IfcDistributionChamberElement:'Schächte',IfcSensor:'Sensoren'};
 Object.assign(names, {IfcBuildingElementProxy:'Vorwände und Verkleidungen', IfcCableCarrierSegment:'Kabelkanäle', IfcCommunicationsAppliance:'Netzwerkgeräte', IfcElectricFlowStorageDevice:'Stromspeicher', IfcJunctionBox:'Verteilerdosen', IfcSanitaryTerminal:'Sanitär', IfcSolarDevice:'Solaranlage', IfcSpaceHeater:'Heizkörper', IfcUnitaryControlElement:'Regelung', IfcValve:'Ventile', IfcDiscreteAccessory:'Erdung'});
+Object.assign(names, {IfcBoiler:'Heizkessel', IfcTank:'Behälter', IfcPump:'Pumpen', IfcDuctSegment:'Abgas und Zuluft', IfcFilter:'Filter', IfcFlowMeter:'Zähler'});
 // The building a component belongs to - its node under "Modell" (meta.gebaeude
 // from projekt.kurzname: "Matzen", "Schulze"). The lot and the outdoor WLAN
 // points belong to none; they hang under "Grundstück" directly.

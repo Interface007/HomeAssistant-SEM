@@ -257,6 +257,9 @@ function distanceToOutline(points, x, y) {
 /** The room of a storey a scene point belongs to. A window sits in the wall,
  *  outside every outline, so the nearest room within `reach` metres counts. */
 export function roomAt(point, storey, reach = 0.5) {
+  // Also asked outside the neon view (focus.js names the room of a change);
+  // the rooms are then read without building the rest of the stage.
+  if (!rooms.length) readRooms();
   const x = point.x, y = -point.z;
   const candidates = rooms.filter((r) => r.storey === storey);
   const within = candidates.find((r) => inside(r.outline, x, y));
@@ -364,6 +367,7 @@ export function resetNeon(newRoot, newBox) {
   root = newRoot;
   box = newBox;
   built = false;
+  rooms.length = 0;
   edges.length = 0;
   clearGroup(edgeGroup);
   clearGroup(roomGroup);

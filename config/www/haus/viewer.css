@@ -86,6 +86,15 @@ button{
   padding:6px 10px; cursor:pointer; border-radius:0;
 }
 button:hover{border-color:var(--stamp);color:var(--stamp)}
+/* Abschnitt "Berichte": Links, die wie die Knoepfe aussehen */
+.berichte{display:flex;flex-direction:column;gap:6px}
+a.bericht{
+  display:block; font-family:var(--mono); font-size:11px; letter-spacing:.06em;
+  text-transform:uppercase; text-decoration:none; color:var(--ink);
+  border:1px solid var(--hairline); padding:6px 10px;
+}
+a.bericht:hover{border-color:var(--stamp);color:var(--stamp)}
+a.bericht[hidden],.berichte [hidden]{display:none}
 :focus-visible{outline:2px solid var(--stamp);outline-offset:2px}
 /* ---- Stage ---- */
 /* Collapsed: the sidebar disappears from the grid entirely so the model gets
@@ -128,7 +137,27 @@ canvas{display:block;touch-action:none}
   text-transform:uppercase;color:var(--ink-soft);margin-top:8px}
 #info dd{margin:1px 0 0;font-family:var(--mono);font-size:12px;word-break:break-word}
 #info dl{margin:0}
-#info .title{font-weight:600;font-size:14px;border-bottom:1px solid var(--hairline);padding-bottom:6px}
+#info .title{font-weight:600;font-size:14px;border-bottom:1px solid var(--hairline);padding-bottom:6px;
+  padding-right:22px}
+#info .close{position:absolute; top:6px; right:8px; width:24px; height:24px; padding:0;
+  border:0; background:none; color:var(--ink-soft); font-size:18px; line-height:1; cursor:pointer}
+#info .close:hover,#info .close:focus-visible{color:var(--ink)}
+/* What made the view turn (focus.js): bottom centre, clear of the buttons at
+   the top. Stays until the next view or the x - on a wall tablet nobody is
+   there to read it right away. */
+#focusNote{position:absolute; left:50%; bottom:16px; transform:translateX(-50%);
+  max-width:calc(100% - 32px); display:flex; flex-wrap:wrap; align-items:baseline;
+  gap:4px 10px; padding:8px 34px 8px 12px; background:var(--linen);
+  border:1px solid var(--ink); border-left:4px solid var(--stamp); font-size:14px; z-index:3}
+#focusNote[hidden]{display:none}
+#focusNote .focus-where{font-weight:600}
+#focusNote .focus-when{font-family:var(--mono); font-size:11px; color:var(--ink-soft)}
+#focusNote .close{position:absolute; top:4px; right:6px; width:24px; height:24px; padding:0;
+  border:0; background:none; color:var(--ink-soft); font-size:18px; line-height:1; cursor:pointer}
+#focusNote.alarm{border-color:#c0392b; border-left-color:#c0392b; background:#fbe9e7}
+#focusNote.alarm .focus-what{color:#a93226; font-weight:600}
+body.neon #focusNote{bottom:70px}
+body.touring #focusNote{display:none}
 /* Narrow screens: the sidebar lies OVER the model instead of taking a grid
    track away from it. Two reasons. First, on a phone it is so long that it
    would otherwise squash the model flat. Second - and this was a real bug -
@@ -284,6 +313,26 @@ table.wlan-rooms th:last-child,table.wlan-rooms td:last-child{text-align:left}
 #tour .tour-bar{height:2px;margin-top:10px;background:var(--stamp-soft)}
 #tour .tour-bar i{display:block;height:100%;background:var(--stamp);transition:width .6s}
 #tour.paused .tour-step::after{content:"  ·  Pause (Leertaste)"}
+/* On a touch screen the caption is the remote control: tap pauses, a swipe
+   to the left skips, the cross stops. With keys it stays out of the way. */
+#tour .tour-stop{display:none}
+body.touch #tour{pointer-events:auto; touch-action:pan-y; user-select:none; -webkit-user-select:none}
+body.touch #tour .tour-stop{display:block; position:absolute; top:4px; right:4px;
+  width:36px; height:36px; padding:0; border:0; background:none; color:var(--ink-soft);
+  font-size:22px; line-height:36px; cursor:pointer}
+body.touch #tour .tour-title{padding-right:28px}
+body.touch #tour.paused .tour-step::after{content:"  ·  Pause – tippen zum Weiterlaufen"}
+body.touch #tour .tour-hint{display:block}
+#tour .tour-hint{display:none; margin-top:6px; font-size:11px; color:var(--ink-soft)}
+/* Voice (tour_ton/): M toggles it; on phones a button left of the cross */
+#tour.muted .tour-step::before{content:"Ton aus (M)  ·  "}
+#tour .tour-sound{display:none}
+body.touch #tour .tour-sound{display:block; position:absolute; top:4px; right:36px;
+  width:28px; height:28px; border:0; background:none; color:var(--ink-soft); font-size:16px; cursor:pointer}
+body.touch #tour .tour-sound::after{content:"🔊"}
+body.touch #tour.muted .tour-sound::after{content:"🔇"}
+body.touch #tour.muted .tour-step::before{content:""}
+body.touch #tour .tour-title{padding-right:64px}
 body.neon #tour{background:var(--glass); border-color:var(--edge); border-radius:12px;
   backdrop-filter:blur(10px); bottom:76px}
 body.walking #tour{bottom:24px}

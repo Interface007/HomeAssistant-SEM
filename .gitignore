@@ -27,6 +27,11 @@ tools/renames.csv
 tools/pcb/out/
 tools/pcb/__pycache__/
 tools/3dp/out/
-
+schulze.glb
+schulze.meta.json
 config/www/haus/haus.glb
 config/www/haus/haus.meta.json
+config/www/haus/*.pdf
+config/www/haus/wp_datenblatt.json
+config/www/haus/tour_ton/*.mp3
+config/www/haus/ha_funk.json

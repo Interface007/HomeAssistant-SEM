@@ -59,20 +59,26 @@
       <button id="fit">Einpassen</button>
       <button id="top">Draufsicht</button>
       <button id="reload">Neu laden</button>
+      <button id="tourStart" type="button">Tour</button>
     </div>
     </details>
   </section>
 
-  <section id="wpSection">
+  <section id="berichteSection">
     <details class="fold">
-    <summary><h2>Wärmepumpe</h2></summary>
-    <div id="wpKennwerte" class="measure-output">Kennwerte werden geladen …</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button id="wpPdf" type="button">Datenblatt für Anbieter (PDF)</button>
+    <summary><h2>Berichte</h2></summary>
+    <div class="berichte">
+      <a class="bericht" data-pdf="wp_datenblatt.pdf" href="wp_datenblatt.pdf">Wärmepumpe: Datenblatt für Anbieter</a>
+      <div id="wpKennwerte" class="measure-output">Kennwerte werden geladen …</div>
+      <a class="bericht" data-pdf="daemmung_vorschlaege.pdf" href="daemmung_vorschlaege.pdf">Dämmung: fünf Maßnahmen nach dem Umbau</a>
+      <a class="bericht" data-pdf="solar_verschattung.pdf" href="solar_verschattung.pdf">Solarmodule: Verschattung und Standorte</a>
+      <a class="bericht" data-pdf="funk_optimierung.pdf" href="funk_optimierung.pdf">Funk: Standorte der Zentralen</a>
     </div>
-    <div class="measure-output">Heizlast, Heizkörper, Jahresenergie aus Modell und
-      Brennerstunden. Erzeugt von werkzeuge/wp_datenblatt.py (auch in bauen.py);
-      das PDF liegt neben dem Viewer.</div>
+    <div class="measure-output">PDFs neben dem Viewer. Datenblatt aus
+      werkzeuge/wp_datenblatt.py (auch in bauen.py), Verschattung aus
+      werkzeuge/verschattung.py, Funk aus werkzeuge/funk_optimierung.py;
+      die Dämmungs-Vorschläge sind einmal geschrieben (Stand 27.11.2026).
+      Ein Klick öffnet das PDF an Stelle des Viewers, zurück mit „Zurück“.</div>
     </details>
   </section>
 
@@ -133,6 +139,23 @@
       <span>Raumnamen anzeigen</span></label>
     <label class="row"><input type="checkbox" id="readings" checked>
       <span>Messwerte anzeigen</span></label>
+    </details>
+  </section>
+
+  <section>
+    <details class="fold">
+    <summary><h2>Hinsehen bei Änderung</h2></summary>
+    <div class="measure-output">Meldet ein Sensor eine Änderung, dreht sich das
+      Modell dorthin: ein Fenster von außen, ein Gerät von oben in seinen Raum,
+      das Haus darüber aufgeschnitten. Eine Ansicht bleibt mindestens 20 s
+      stehen; wer selbst dreht, hat 10 s Ruhe – nur ein Wassermelder geht
+      sofort vor. Ein nasser Wassermelder blinkt rot, auch ohne diesen Modus.</div>
+    <label class="row"><input type="checkbox" id="focusOn">
+      <span>Bei Änderung hinsehen</span></label>
+    <label class="row"><input type="checkbox" id="focusReadings" checked>
+      <span>auch bei Messwerten (Temperatur ab 0,2 °C, Feuchte ab 2 %,
+        CO2 ab 50 ppm, Erde ab 2 %)</span></label>
+    <div id="focusStatus" class="measure-output">Aus</div>
     </details>
   </section>
 
@@ -233,27 +256,51 @@
     <div>ohne die Metadaten fehlen Geschosse, Bauteilnamen und das Begehen</div>
   </div>
   <div id="info" role="status" aria-live="polite"></div>
+  <div id="focusNote" role="status" aria-live="polite" hidden>
+    <span class="focus-where"></span><span class="focus-what"></span>
+    <span class="focus-when"></span>
+    <button type="button" class="close" aria-label="Hinweis schließen">×</button>
+  </div>
   <div id="crosshair" hidden></div>
   <div id="walkStick" aria-hidden="true"><div id="walkKnob"></div></div>
   <button id="walkExit" type="button">Zurück</button>
 </main>
 
 <script>
-/* Waermepumpen-Abschnitt. wp_datenblatt.pdf und .json liegen neben dem Viewer
-   (werkzeuge/wp_datenblatt.py). Unter file:// blockiert der Browser fetch,
-   dann bleibt nur der Link. Fehlt die JSON ueber http, verschwindet der
-   Abschnitt. ha_export.py kopiert beides nach Home Assistant, wenn es da ist;
-   dort oeffnet window.open nur, weil die Karte allow-popups setzt. */
+/* Abschnitt "Berichte": PDFs neben dem Viewer (wp_datenblatt.pdf + .json aus
+   werkzeuge/wp_datenblatt.py, solar_verschattung.pdf, funk_optimierung.pdf,
+   daemmung_vorschlaege.pdf). Ein Klick NAVIGIERT, statt ein Fenster zu
+   oeffnen: im iframe der Home-Assistant-Karte blockiert die Sandbox Popups,
+   und ein PDF im Sandbox-iframe selbst zeigt Chrome nicht an. Deshalb geht
+   der Link an das oberste Fenster (target=_top; die Karte erlaubt das nur
+   auf Klick, allow-top-navigation-by-user-activation), zurueck mit "Zurueck".
+   Ueber http prueft HEAD, welche PDFs da sind; fehlende Links verschwinden,
+   ohne einen verschwindet der Abschnitt. Unter file:// blockiert der Browser
+   fetch, dann bleiben alle Links stehen. */
 (function () {
   var q = location.search.replace(/^\?/, "");
   var box = document.getElementById("wpKennwerte");
-  document.getElementById("wpPdf").addEventListener("click", function () {
-    window.open("wp_datenblatt.pdf" + (q ? "?" + q : ""), "_blank", "noopener");
+  var section = document.getElementById("berichteSection");
+  var links = Array.prototype.slice.call(section.querySelectorAll("a.bericht"));
+  var oben = window.top !== window.self;
+  links.forEach(function (a) {
+    a.href = a.dataset.pdf + (q ? "?" + q : "");
+    if (oben) a.target = "_top";
   });
   if (location.protocol === "file:") {
     box.textContent = "Kennwerte nur über http; das PDF öffnet trotzdem.";
     return;
   }
+  var offen = links.length;
+  links.forEach(function (a) {
+    fetch(a.href, {method: "HEAD", cache: "no-store"})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); })
+      .catch(function () {
+        a.hidden = true;
+        if (a.dataset.pdf === "wp_datenblatt.pdf") box.hidden = true;
+        if (--offen === 0) section.hidden = true;
+      });
+  });
   function zahl(x, st) {
     return x == null ? "–" : x.toLocaleString("de-DE",
       {minimumFractionDigits: st, maximumFractionDigits: st});
@@ -276,7 +323,7 @@
         var d = document.createElement("div"); d.textContent = z; box.appendChild(d);
       });
     })
-    .catch(function () { document.getElementById("wpSection").hidden = true; });
+    .catch(function () { box.hidden = true; });
 })();
 </script>
 <!-- modules:start -->
@@ -302,7 +349,8 @@
 (function () {
   var MODULES = ["state", "scene", "section", "raster", "belag", "appearance", "tree",
                  "wlan", "funk", "filter", "labels", "readings", "neon", "walk", "hud",
-                 "selection", "loading", "measurements", "tour", "viewer"];
+                 "selection", "loading", "measurements", "changes", "focus", "tour",
+                 "viewer"];
   var q = location.search.replace(/^\?/, "");
   q = q ? "?" + q : "";
   var embedded = document.getElementById("embeddedModules");

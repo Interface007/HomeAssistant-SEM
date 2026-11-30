@@ -17,6 +17,8 @@
  *   funk.js       radio links: quality to the best partner (ha_funk.json)
  *   walk.js       walking through a storey
  *   selection.js  picking and the info panel
+ *   changes.js    which reading change is worth a look, and in what order
+ *   focus.js      turn to where a sensor reports a change; leak alarm blinks
  *   tour.js       guided tour through the features, with captions
  */
 import * as THREE from "three";
@@ -33,6 +35,8 @@ import { placeHud, startHud, updateHud } from "haus/hud.js";
 import { fadeLabels } from "haus/labels.js";
 import "haus/selection.js";
 import "haus/measurements.js";
+import "haus/focus.js";
+import { applyValues, faceLabels } from "haus/readings.js";
 import { startTour, stopTour, tourChapters } from "haus/tour.js";
 
 // ---------------------------------------------------------------- Files
@@ -111,6 +115,9 @@ renderer.setAnimationLoop(() => {
     updateHud(dt);
   }
   if (!takeFrame()) return;
+  // Readings sit on top of the scene; whether one is seen is decided here -
+  // also while walking, or it would shine through every wall.
+  faceLabels(camera);
   if (!walking) {
     fadeLabels(camera);
     placeHud();
@@ -134,6 +141,9 @@ window.houseModel = {
   tour: startTour,
   stopTour,
   tourChapters,
+  // Values as the Home Assistant card sends them, for trying things out
+  // without Home Assistant: messwerte({"binary_sensor.x": {wert: "on"}}).
+  messwerte: applyValues,
 };
 
 // Fetch model and metadata on opening the page. The default is haus.glb +

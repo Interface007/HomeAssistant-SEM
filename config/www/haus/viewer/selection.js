@@ -74,7 +74,7 @@ function pick(e) {
 // highlight survives switching between them. The realistic and neon materials
 // are shared between components of a kind; a picked one gets its own copy
 // first, otherwise every wall would light up with it.
-function ownMaterials(o) {
+export function ownMaterials(o) {
   for (const key of ["realMaterial", "neonMaterial"]) {
     const shared = o.userData[key];
     if (!shared || shared.userData.own !== false) continue;
@@ -90,8 +90,8 @@ function ownMaterials(o) {
 }
 
 // Neon devices glow by themselves; deselecting must bring that glow back
-// instead of leaving them black.
-function restore(m) {
+// instead of leaving them black. focus.js uses both for the blinking alarm.
+export function restore(m) {
   m.emissive?.setHex(m.userData.glow?.color ?? 0x000000);
   if (m.userData.glow) m.emissiveIntensity = m.userData.glow.intensity;
 }
@@ -118,8 +118,23 @@ export function select(obj) {
       rows.push([`${pset}.${k}`, String(v)]);
     }
   }
+  // The close button sits outside .title: walk.js compares the title's text.
   infoEl.innerHTML =
+    `<button type="button" class="close" aria-label="Auswahl aufheben"
+       title="Auswahl aufheben (Esc)">×</button>` +
     `<div class="title">${m?.name || "ohne Namen"}</div><dl>` +
     rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") + "</dl>";
   infoEl.classList.add("on");
 }
+
+// Taking the selection back: the × in the panel, or Esc. Walking and the tour
+// claim Esc for themselves; there the panel stays until they are left.
+infoEl.addEventListener("click", (e) => {
+  if (e.target.closest(".close")) select(null);
+});
+addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || !selected || walking) return;
+  if (document.body.classList.contains("touring")) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  select(null);
+});

@@ -71,9 +71,20 @@ const SURFACE = {
   other:     { color: 0xd9d6cf, roughness: 0.8 },
   marker:    { color: 0xe6007e, roughness: 0.5 },    // WLAN measuring points
   unplaced:  { color: 0xd62828, roughness: 0.5 },    // sensors not yet surveyed
-  // Share of the lot (grundstueck.teilflaechen): translucent red, like the
-  // red hatching of the Aufteilungsplan, so the ground stays visible.
-  lotShare:  { color: 0xd62828, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false },
+  // Share of the lot (grundstueck.teilflaechen): translucent green, so the
+  // ground stays visible. Same saturation and lightness as the red it
+  // replaced (0xd62828, the red hatching of the Aufteilungsplan), hue 0 -> 120.
+  lotShare:  { color: 0x28d628, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false },
+  // Obstacles on the lot (grundstueck.hindernisse): hedge dark green (cherry
+  // laurel, photo 20261128_garten_west_hecke), net a dark veil.
+  hedge:     { color: 0x2f4a2a, roughness: 0.95 },
+  // Paths and outdoor steps (grundstueck.wege), colours from the photos of
+  // 2026-11-29: anthracite block steps, light paving, red-brown slabs.
+  pavingDark:  { color: 0x55575a, roughness: 0.9 },
+  pavingLight: { color: 0xc8bfae, roughness: 0.9 },
+  gravel: { color: 0x8f8b84, roughness: 1.0 },
+  pavingRed:   { color: 0x8a5a4a, roughness: 0.9 },
+  net:       { color: 0x3a3d3a, roughness: 0.9, transparent: true, opacity: 0.25, depthWrite: false },
 };
 
 // Face colors for slabs: [top, underside, edge]. The top of the base slab is
@@ -97,6 +108,16 @@ function surfaceOf(m) {
   // A sensor that only knows its room stays red in every view until measured.
   if (m?.psets?.Pset_Sensorlage?.Eingemessen === false) return "unplaced";
   if (m?.psets?.Pset_Grundstueck?.Art === "Teilflaechen") return "lotShare";
+  if (m?.psets?.Pset_Grundstueck?.Art === "Wege") {
+    return /anthrazit/i.test(mat) ? "pavingDark"
+      : /rotbraun/i.test(mat) ? "pavingRed" : /Kies/i.test(mat) ? "gravel" : "pavingLight";
+  }
+  if (m?.psets?.Pset_Grundstueck?.Art === "Hindernisse") {
+    if (/Bewuchs/i.test(mat)) return "hedge";
+    if (/Netz/i.test(mat)) return "net";
+    if (/Holz/i.test(mat)) return "softwood";
+    if (/Alu|Stahl|Metall/i.test(mat)) return "metal";
+  }
   switch (type) {
     case "IfcWall": return /Keller|Beton/i.test(mat) ? "cellar" : "wall";
     case "IfcDoor": return "door";
@@ -119,8 +140,10 @@ function surfaceOf(m) {
     case "IfcOutlet": case "IfcSwitchingDevice": case "IfcSensor":
     case "IfcJunctionBox": case "IfcCommunicationsAppliance":
     case "IfcElectricFlowStorageDevice": return "device";
-    case "IfcBuildingElementProxy":    // installation wall, pipe boxing
+    case "IfcBuildingElementProxy":    // installation wall, pipe boxing, light well
       return /Fliese|gefliest/i.test(mat) ? "ceramic"
+        : /verzinkt/i.test(mat) ? "metal"
+        : /GFK/i.test(mat) ? "device"
         : /tapeziert|Putz/i.test(mat) ? "wall" : "other";
     default: return /Stein/i.test(mat) ? "stone" : "other";
   }
@@ -388,10 +411,31 @@ export function prepare(root, bbox) {
     const m = o.userData.gid ? meta[o.userData.gid] : null;
     o.userData.planMaterial = o.material;
     o.userData.realMaterial = realMaterialFor(o, m);
-    // The glb gives a lot share no colour; plan view takes the red one too.
-    if (surfaceOf(m) === "lotShare") o.userData.planMaterial = o.userData.realMaterial;
+    // The glb gives a lot share or an obstacle (hedge, net, posts) no colour
+    // of its own; plan view takes the real one too (a grey slab for a hedge
+    // says nothing). Paths too: grey steps on a grey ground hide the route.
+    const art = m?.psets?.Pset_Grundstueck?.Art;
+    if (surfaceOf(m) === "lotShare" || art === "Hindernisse" || art === "Wege") {
+      o.userData.planMaterial = o.userData.realMaterial;
+    }
     const transparent = o.userData.realMaterial.transparent;
     o.castShadow = !transparent;
+    // Pset_Viewer.Deckkraft (haus.yaml `viewer_deckkraft`): see-through in
+    // both views, nothing else changes. It still casts its shadow - the
+    // body is there, it is only drawn lighter.
+    const deckkraft = m?.psets?.Pset_Viewer?.Deckkraft;
+    if (deckkraft != null && deckkraft < 1) {
+      for (const key of ["realMaterial", "planMaterial"]) {
+        // clone() copies the clipping planes as new Plane objects; the
+        // section cut moves the shared one, so hand that back - otherwise
+        // the copy stays at height 0 and cuts away everything above.
+        const src = o.userData[key];
+        const mat = src.clone();
+        Object.assign(mat, { transparent: true, opacity: deckkraft, depthWrite: false,
+                             clippingPlanes: src.clippingPlanes });
+        o.userData[key] = mat;
+      }
+    }
     o.receiveShadow = true;
     if (m?.typ === "IfcLightFixture") {
       // A warm bulb just below the fixture. No shadow of its own - four

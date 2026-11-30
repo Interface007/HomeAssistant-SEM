@@ -29,7 +29,8 @@
  * OUTDOOR_HEIGHT above the terrain, at twice the indoor spacing (the area is
  * twenty times the floor plan). The terrain is not modelled; its height comes
  * from the lot boundary, whose band carries the terrain heights of the site
- * plan, by inverse distance weighting - an estimate, as in haus.yaml. These
+ * plan, and from the markers of the measured terrain points, by inverse
+ * distance weighting - an estimate, as in haus.yaml. These
  * points belong to the storey "Grundstück", so the component tree switches
  * them together with boundary and neighbouring house. The neighbouring house
  * has no `Pset_Funk` and does not damp; points inside it are left out.
@@ -199,16 +200,19 @@ function lotMeshes(art) {
 }
 
 // Terrain height under (x, y): inverse distance weighting over the vertices
-// of the boundary band. The band is 10 cm high with its top on the terrain,
-// half its vertices are at the bottom: +5 cm. Without a boundary: 0.
+// of the boundary band and of the terrain point markers (`gelaendepunkte`).
+// Band and markers are 10 cm high; the band has its top on the terrain, the
+// markers their bottom: +5 / -5 cm. Without either: 0.
 function terrain() {
   const pts = [];
   const v = new THREE.Vector3();
-  for (const o of lotMeshes("Grenze")) {
-    const pos = o.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-      pts.push([v.x, -v.z, v.y + 0.05]);
+  for (const [art, dz] of [["Grenze", 0.05], ["Gelaendepunkte", -0.05]]) {
+    for (const o of lotMeshes(art)) {
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        pts.push([v.x, -v.z, v.y + dz]);
+      }
     }
   }
   if (!pts.length) return () => 0;
@@ -260,8 +264,15 @@ function site() {
       if (!house[k]) top = Math.max(top, height[k]);
     }
   }
+  // Light wells in front of the cellar windows (`Pset_Lichtschacht`): air
+  // from the shaft floor up, a box in model coordinates.
+  const wells = Object.values(meta).map((m) => m?.psets?.Pset_Lichtschacht)
+    .filter((w) => w && [w.X0, w.X1, w.Y0, w.Y1, w.Z0].every(Number.isFinite));
+  const inWell = (x, y, z) => wells.some((w) =>
+    x > w.X0 && x < w.X1 && y > w.Y0 && y < w.Y1 && z > w.Z0);
   // Model coordinates -> metres of soil overhead at that point (0: air or house).
   const soilDepth = (x, y, z) => {
+    if (inWell(x, y, z)) return 0;
     const i = Math.floor((x - gx0) / GRID), j = Math.floor((y - gy0) / GRID);
     if (i < 0 || j < 0 || i >= nx || j >= ny) return 0;
     const k = i * ny + j;

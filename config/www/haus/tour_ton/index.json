@@ -1,0 +1,117 @@
+{
+ "format": "audio-24khz-48kbitrate-mono-mp3",
+ "kapitel": {
+  "start": {
+   "datei": "start.mp3",
+   "text": "Birkenweg 21. Ein BIM-Modell des eigenen Hauses: eine YAML-Datei ist die einzige Quelle, daraus entstehen IFC4, dieses 3D-Modell, Berichte und Grundrisse. Jede Zahl führt mit, woher sie kommt – Aufmaß, Plan oder Schätzung.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "50c1f7db1ab99c0e",
+   "sekunden": 19.9
+  },
+  "umgebung": {
+   "datei": "umgebung.mp3",
+   "text": "Grundstück und Nachbarhaus. Grenze, Stellplätze und das Dreifamilienhaus nebenan stammen aus Lageplan und WEG-Plänen. Sie dienen der Orientierung und der Verschattungsrechnung für Solarmodule.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "294146e3f11c37f8",
+   "sekunden": 11.4
+  },
+  "schnitt": {
+   "datei": "schnitt.mp3",
+   "text": "Waagerechter Schnitt. Die Schnittebene schneidet das Haus in beliebiger Höhe auf – vom Dach hinunter bis ins Erdgeschoss, wo Wände, Türen und Einbauten sichtbar werden.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "88dfef71ec438a23",
+   "sekunden": 10.3
+  },
+  "bauteile": {
+   "datei": "bauteile.mp3",
+   "text": "Bauteilbaum. Jedes Bauteil hängt in einem Baum: Gebäude, Geschoss, Gruppe, Bauteil. Jeder Zweig lässt sich ausblenden – erst das Dach, dann „Ins EG blicken“, das alles über dem Erdgeschoss wegnimmt.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "1a4d60d347075ef0",
+   "sekunden": 16.4
+  },
+  "haustechnik": {
+   "datei": "haustechnik.mp3",
+   "text": "Haustechnik freigelegt. Ohne Wände, Decken und Möbel bleibt stehen, was sonst verborgen ist: Leitungen, Rohre, Heizkörper, Sicherungskästen, Netzwerk und Sensoren – jedes an seinem gemessenen Ort.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "e0fc5366ff2c00c2",
+   "sekunden": 14.0
+  },
+  "beschriftung": {
+   "datei": "beschriftung.mp3",
+   "text": "Grundriss und Beschriftung. Von oben, in Brüstungshöhe geschnitten, wird das Modell zum Grundriss. Jeder Raum trägt Name und Fläche, jede Wand ihre id aus der Quelle (z. B. EG-IW-2) – mit denselben ids arbeiten Aufmaß, Fotos und Home Assistant.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "dc0b0ed24e4385d6",
+   "sekunden": 21.0
+  },
+  "auswahl": {
+   "datei": "auswahl.mp3",
+   "text": "Bauteil auswählen. Ein Doppelklick wählt ein Bauteil und zeigt alles, was die Quelle über es weiß: Typ, Geschoss, Material, GlobalId und die Eigenschaften bis hin zur Herkunft jedes Maßes.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "3992eb622e22944f",
+   "sekunden": 12.4
+  },
+  "messen": {
+   "datei": "messen.mp3",
+   "text": "Messen im Modell. Ein Raster legt sich auf die Flächen, jeder Punkt lässt sich in Modellkoordinaten oder bezogen auf ein Bauteil ablesen. Zwei Punkte ergeben einen Abstand, gegen das Planmaß gestellt eine Abweichung.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "57bdd83446fefae6",
+   "sekunden": 13.9
+  },
+  "wlan": {
+   "datei": "wlan.mp3",
+   "text": "WLAN-Ausleuchtung. Für jeden Punkt im Haus wird der Empfang der Access Points gerechnet – aus Sendeleistung, Abstand und den Baustoffen auf dem direkten Weg. Groß und kräftig heißt guter Empfang.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "de2683f06f1da1e2",
+   "sekunden": 13.4
+  },
+  "wlan-ap": {
+   "datei": "wlan-ap.mp3",
+   "text": "Ein Access Point weniger. Jeder Access Point lässt sich abschalten: die Punkte, die er versorgt hat, fallen an den nächstbesten oder bleiben leer. Die Tabelle darunter zeigt den Empfang Raum für Raum.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "2acf622d1299fed7",
+   "sekunden": 14.3
+  },
+  "funk": {
+   "datei": "funk.mp3",
+   "text": "Funkverbindungen. Wie gut jedes Zigbee-, WLAN- und Bluetooth-Gerät seinen besten Partner hört – aus Home Assistant gelesen und im Modell verortet. Grün gut, orange mäßig, rot schlecht.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "ca75f80d3bc2ec6f",
+   "sekunden": 14.5
+  },
+  "live": {
+   "datei": "live.mp3",
+   "text": "Live aus Home Assistant. In Home Assistant eingebettet trägt jedes Gerät seinen Messwert, Fenster färben sich nach Kontakt. Meldet ein Sensor eine Änderung, dreht sich das Modell dorthin.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "b1f81b4c55fc41dc",
+   "sekunden": 12.4
+  },
+  "berichte": {
+   "datei": "berichte.mp3",
+   "text": "Berichte. Aus dem Modell fallen Berichte heraus: das Datenblatt für den Anbieter der Wärmepumpe, Vorschläge zur Dämmung, die Verschattung der Solarmodule und bessere Standorte für die Funkzentralen.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "c2102cc45111492c",
+   "sekunden": 13.3
+  },
+  "neon": {
+   "datei": "neon.mp3",
+   "text": "Neon-Ansicht. Die zweite Darstellung: dunkel, leuchtende Kanten, Karten mit Raumdaten und Messwerten schweben an ihrem Ort. Ebenen für Licht, Haustechnik, Möbel und Dach lassen sich einzeln schalten.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "7bd482c8da818819",
+   "sekunden": 16.9
+  },
+  "begehen": {
+   "datei": "begehen.mp3",
+   "text": "Begehen. Mit WASD und Maus durchs Haus laufen, in Augenhöhe, mit Licht, Schatten und dem Parkett, wie die Quelle es beschreibt. Wände halten auf, Treppen tragen.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "d35252fad6c075bd",
+   "sekunden": 14.5
+  },
+  "ende": {
+   "datei": "ende.mp3",
+   "text": "Ein Modell, viele Werkzeuge. Aus derselben Quelle entstehen außerdem Heizlast und Energiebilanz, Verschattung für Solarmodule, Grundrisse für das WLAN-System und die Namen der Geräte in Home Assistant.",
+   "stimme": "de-DE-Mia:MAI-Voice-2.1",
+   "hash": "ac22cb363349f3fa",
+   "sekunden": 12.5
+  }
+ }
+}

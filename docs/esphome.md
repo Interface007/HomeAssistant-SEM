@@ -15,10 +15,10 @@ source, this page is the index.
 | [`screen-01`](../config/esphome/screen-01.yaml) | .45 | ESP32 | dual OLED info terminal via I²C multiplexer |
 | [`temp-sensor-wall-01`](../config/esphome/temp-sensor-wall-01.yaml) | .47 | ESP32 D1 Mini | living room wall temperature (DS18B20) |
 | [`display-livingroom-01`](../config/esphome/display-livingroom-01.yaml) | .48 | ESP32 | 7.5″ ePaper status display |
-| [`ble-proxy-upstairs-01`](../config/esphome/ble-proxy-upstairs-01.yaml) | .50 | ESP32-C6 | Bluetooth proxy for Shelly BLU sensors |
+| [`ble-proxy-upstairs-01`](../config/esphome/ble-proxy-upstairs-01.yaml) | .50 | ESP32-C6 | Bluetooth proxy for Shelly BLU sensors (attic, covers the first floor) |
 | [`camera-garden-01`](../config/esphome/camera-garden-01.yaml) | .51 | ESP32-CAM | garden camera |
 | [`irrigation-garden-01`](../config/esphome/irrigation-garden-01.yaml) | .52 | ESP32 D1 Mini | raised-bed irrigation — **not built yet**, sensors only |
-| [`co2-sensor-01`](../config/esphome/co2-sensor-01.yaml) | .53 | ESP32-S3-Zero-M | room CO2 / T / RH (SCD41), onboard LED as traffic light — **not built yet**; [wiring](projects/co2-sensor-01-wiring.svg) |
+| [`co2-sensor-01`](../config/esphome/co2-sensor-01.yaml) | .53 | ESP32-S3-Zero-M | room CO2 / T / RH (SCD41), onboard LED as traffic light, Bluetooth proxy for the ground floor; [wiring](projects/co2-sensor-01-wiring.svg) |
 
 All use static IPs. `irrigation-garden-01` is the eleventh entry and is in
 its measurement phase: it has no pump control and its address has not been
@@ -67,14 +67,17 @@ templates. It is fixed at `Keller` and `Waschkeller`.
 
 ## Web server authentication
 
-`includes/web.yaml` adds HTTP Basic Auth with one credential pair shared by
+`includes/web.yaml` adds HTTP Digest Auth with one credential pair shared by
 all devices, from `web_user` and `web_pw` in `secrets.yaml`. Six of the ten
 devices include it; `agent-panel-01`, `ble-proxy-upstairs-01` and
 `camera-garden-01` run no web server at all.
 
-**What this does and does not protect.** The UI is plain HTTP, so Basic
-Auth transmits the credentials base64-encoded — readable to anyone on the
-network path. It keeps casual access out. Transport security comes from the
+**What this does and does not protect.** The UI is plain HTTP. Digest Auth
+never transmits the password itself (unlike Basic Auth, which sends it
+base64-encoded), but page content and API calls remain readable on the
+network path. It keeps casual access out. All devices are ESP32, where
+ESPHome supports Digest on both Arduino and ESP-IDF; it becomes the ESPHome
+default in 2027.1.0. Transport security comes from the
 encrypted API on port 6053 and the OTA password, both already in place.
 
 ### Per-device passwords

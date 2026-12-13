@@ -1,10 +1,12 @@
 # Shared web_server configuration.
 #
-# Basic auth with one shared credential pair for all devices. Requires
+# HTTP Digest auth with one shared credential pair for all devices. Requires
 # web_user and web_pw in secrets.yaml - without them no device compiles.
+# Digest is supported on every ESP32 (Arduino and ESP-IDF) and becomes the
+# ESPHome default in 2027.1.0; setting it explicitly also silences the warning.
 #
-# Scope of this protection: the web UI is plain HTTP, so Basic Auth sends
-# the credentials base64-encoded, effectively in the clear on the LAN. It
+# Scope of this protection: the web UI is plain HTTP. Digest never sends the
+# password itself, but the page content is still unencrypted on the LAN. It
 # keeps casual access out, it is not transport security. The real
 # protections are the encrypted API on port 6053 and the OTA password.
 #
@@ -14,5 +16,6 @@
 # processes substitutions. See docs/esphome.md.
 port: 80
 auth:
+  type: digest
   username: !secret web_user
   password: !secret web_pw

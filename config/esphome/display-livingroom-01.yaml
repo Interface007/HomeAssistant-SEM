@@ -22,11 +22,33 @@ esphome:
   name_add_mac_suffix: false
   includes:
     - ./semTools.h
+  on_boot:
+    priority: -100
+    then:
+      # Only Home Assistant subscribes to states; the dashboard log viewer is an
+      # API client too and would otherwise satisfy api.connected on its own.
+      - wait_until:
+          condition:
+            api.connected:
+              state_subscription_only: true
+      # States arrive shortly after the subscription. Wait until HA sensors have
+      # values, then give the remaining ones a moment. Render anyway after the timeout.
+      - wait_until:
+          condition:
+            lambda: 'return id(living_room_temperature).has_state() && id(epaper_waste_week).has_state();'
+          timeout: 60s
+      - delay: 5s
+      - component.update: epaperdisplay
 
 esp32:
   board: esp32dev
   framework:
     type: arduino
+    sdkconfig_options:
+      # A full refresh of the 7.5" panel blocks the main loop for well over
+      # 5 s (byte-wise SPI transfer + busy wait without feeding the watchdog).
+      # The default task watchdog (5 s) then aborts and reboots the ESP.
+      CONFIG_ESP_TASK_WDT_TIMEOUT_S: "60"
 
 logger:
   level: DEBUG
@@ -36,10 +58,6 @@ wifi: !include ./includes/wifi_common.yaml
 web_server: !include ./includes/web.yaml
 
 api:
-  on_client_connected:
-    then:
-      - delay: 20s
-      - component.update: epaperdisplay
   encryption:
     key: !secret api_enc_key
 
@@ -255,27 +273,45 @@ globals:
     initial_value: '0'
 
 display:
+  # Panel is the black/white/RED 7.5" (B) V2 (800x480, UC8179).
+  # epaper_spi drives it with the tri-color OTP waveform, non-blocking, with a
+  # 120 s busy timeout. All BWR models of the legacy waveshare_epaper platform
+  # use a 1 s busy timeout and cut the ~15 s refresh short (faint grey image);
+  # "7.50inv2alt" (B/W LUTs) only reaches dark grey on this panel.
+  # NOTE: epaper_spi maps COLOR_ON to WHITE. The lambda therefore draws with the
+  # INK / PAPER constants defined at its top (swap them for waveshare_epaper).
   - platform: epaper_spi
     model: Waveshare-7.5in-bV2-BWR
     id: epaperdisplay
     cs_pin: 15
     dc_pin: 27
-    busy_pin: 25
+    # BUSY is active-low on this controller (low = busy). The driver waits
+    # "while pin reads true", so the pin must be inverted; otherwise every wait
+    # either times out (10 s each, triggers the task watchdog) or returns
+    # immediately and the refresh is cut off (faint grey / streaks).
+    busy_pin:
+      number: 25
+      inverted: true
     reset_pin: 26
     reset_duration: 20ms
     update_interval: 15min
 
     lambda: |-
+      // Drawing colors. epaper_spi maps COLOR_ON to WHITE and COLOR_OFF to BLACK,
+      // the legacy waveshare_epaper platform the other way round. Swap here only.
+      const Color INK = COLOR_OFF;    // black
+      const Color PAPER = COLOR_ON;   // white
+
       if (id(clean_cycles) > 0) {
-        it.fill(id(clean_cycles) % 2 ? COLOR_ON : COLOR_OFF);
+        it.fill(id(clean_cycles) % 2 ? INK : PAPER);
         return;
       }
 
       // Ensure each frame starts from a clean white canvas.
-      it.fill(COLOR_OFF);
+      it.fill(PAPER);
 
       static const char* TAG = "ePaperLambda";
-      auto my_tools = semTools(it, id(materialdesign_icons_tiny), id(openSansBold_font_small));
+      auto my_tools = semTools(it, id(materialdesign_icons_tiny), id(openSansBold_font_small), INK);
 
       const int canvas_width = 800;
       const int margin = 14;
@@ -375,8 +411,8 @@ display:
       };
 
       auto draw_card = [&](int x, int y, int w, int h, const char *title) {
-        it.rectangle(x, y, w, h);
-        it.printf(x + 14, y + 22, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s", title);
+        it.rectangle(x, y, w, h, INK);
+        it.printf(x + 14, y + 22, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s", title);
       };
 
       std::string weather_actual_raw = id(epaper_weather_actual).has_state() ? id(epaper_weather_actual).state : "";
@@ -457,12 +493,12 @@ display:
       const int utility_x = agenda_x + agenda_w + gutter;
       const int utility_w = canvas_width - margin - utility_x;
 
-      it.rectangle(header_x, header_y, header_w, header_h);
-      it.line(header_divider_x, header_y + 14, header_divider_x, header_y + header_h - 14);
+      it.rectangle(header_x, header_y, header_w, header_h, INK);
+      it.line(header_divider_x, header_y + 14, header_divider_x, header_y + header_h - 14, INK);
 
       // Weather block is shifted left so the wind text ("xx,x km/h") stays clear of the divider
-      it.printf(header_x + 14, header_y + 26, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Wetter jetzt");
-      it.printf(header_x + 12, header_y + 105, id(materialdesign_icons_80), TextAlign::BASELINE_LEFT, "%s", weather_icon(current_condition));
+      it.printf(header_x + 14, header_y + 26, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "Wetter jetzt");
+      it.printf(header_x + 12, header_y + 105, id(materialdesign_icons_80), INK, TextAlign::BASELINE_LEFT, "%s", weather_icon(current_condition));
 
       // position of temperature right aligned to the icon
       auto pox = 110;
@@ -470,62 +506,62 @@ display:
         pox = 130;
       }
 
-      it.printf(header_x + pox, header_y + 96, id(temperature_font), TextAlign::BASELINE_LEFT, "%s", outside_temp.c_str());
-      it.printf(header_x + 233, header_y + 96, id(temperature_font), TextAlign::BASELINE_LEFT, "°C");
+      it.printf(header_x + pox, header_y + 96, id(temperature_font), INK, TextAlign::BASELINE_LEFT, "%s", outside_temp.c_str());
+      it.printf(header_x + 233, header_y + 96, id(temperature_font), INK, TextAlign::BASELINE_LEFT, "°C");
 
       std::string condition_text = condition_label(current_condition);
-      it.printf(header_x + 14, header_y + 132, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s", condition_text.c_str());
+      it.printf(header_x + 14, header_y + 132, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s", condition_text.c_str());
 
-      it.printf(header_x + 295, header_y + 72, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F058E");
-      it.printf(header_x + 335, header_y + 72, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s%%", outside_humidity.c_str());
-      it.printf(header_x + 295, header_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F059D");
-      it.printf(header_x + 335, header_y + 108, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s km/h", wind.c_str());
+      it.printf(header_x + 295, header_y + 72, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "\U000F058E");
+      it.printf(header_x + 335, header_y + 72, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s%%", outside_humidity.c_str());
+      it.printf(header_x + 295, header_y + 108, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "\U000F059D");
+      it.printf(header_x + 335, header_y + 108, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s km/h", wind.c_str());
 
-      it.strftime(header_divider_x + 20, header_y + 42, id(weekDay_font), TextAlign::BASELINE_LEFT, "%A", now);
-      it.strftime(header_divider_x + 20, header_y + 92, id(date_font), TextAlign::BASELINE_LEFT, "%d.%m.%y", now);
-      it.strftime(header_divider_x + 20, header_y + 130, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%H:%M", now);
+      it.strftime(header_divider_x + 20, header_y + 42, id(weekDay_font), INK, TextAlign::BASELINE_LEFT, "%A", now);
+      it.strftime(header_divider_x + 20, header_y + 92, id(date_font), INK, TextAlign::BASELINE_LEFT, "%d.%m.%y", now);
+      it.strftime(header_divider_x + 20, header_y + 130, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%H:%M", now);
 
-      it.printf(header_divider_x + 175, header_y + 130, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "%s", vent_icon);
-      it.printf(header_divider_x + 212, header_y + 130, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s g/m3", humidity_delta_buffer);
+      it.printf(header_divider_x + 175, header_y + 130, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "%s", vent_icon);
+      it.printf(header_divider_x + 212, header_y + 130, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s g/m3", humidity_delta_buffer);
 
       draw_card(card1_x, card_y, card_w, card_h, "Wohnzimmer");
       // Icons are vertically centered on the digits of the adjacent value
       // (baseline - 7 px for the 20 px font) instead of sharing its baseline.
-      it.printf(card1_x + 14, card_y + 56 - 7, id(materialdesign_icons_35), TextAlign::CENTER_LEFT, "\U000F050F");
-      it.printf(card1_x + 54, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", inside_temp.c_str());
-      it.printf(card1_x + 14, card_y + 94 - 7, id(materialdesign_icons_35), TextAlign::CENTER_LEFT, "\U000F058E");
-      it.printf(card1_x + 54, card_y + 94, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", inside_humidity.c_str());
+      it.printf(card1_x + 14, card_y + 56 - 7, id(materialdesign_icons_35), INK, TextAlign::CENTER_LEFT, "\U000F050F");
+      it.printf(card1_x + 54, card_y + 56, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s °C", inside_temp.c_str());
+      it.printf(card1_x + 14, card_y + 94 - 7, id(materialdesign_icons_35), INK, TextAlign::CENTER_LEFT, "\U000F058E");
+      it.printf(card1_x + 54, card_y + 94, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s %%", inside_humidity.c_str());
 
       draw_card(card2_x, card_y, card_w, card_h, "Bad");
       const char *bath_window1_icon = id(bathroom_window).state ? "\U000F081C": "\U000F081B";
       const char *bath_window1_text = id(bathroom_window).state ? "Fenster offen" : "Fenster zu";
       std::string bathroom_humidity_text = id(bathroom_humidity).has_state() ? id(bathroom_humidity).state : "--";
-      it.printf(card2_x +  14, card_y + 72, id(materialdesign_icons_60), TextAlign::BASELINE_LEFT, "\U000F09A0");
-      it.printf(card2_x + 104, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", bathroom_temp.c_str());
+      it.printf(card2_x +  14, card_y + 72, id(materialdesign_icons_60), INK, TextAlign::BASELINE_LEFT, "\U000F09A0");
+      it.printf(card2_x + 104, card_y + 56, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s °C", bathroom_temp.c_str());
       // Smaller drop icon placed between bathtub and value so it no longer overlaps the text
-      it.printf(card2_x +  72, card_y + 84 - 7, id(materialdesign_icons_30), TextAlign::CENTER_LEFT, "\U000F058E");
-      it.printf(card2_x + 104, card_y + 84, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s %%", bathroom_humidity_text.c_str());
-      it.printf(card2_x +  14, card_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "%s", bath_window1_icon);
-      it.printf(card2_x +  54, card_y + 108, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", bath_window1_text);
+      it.printf(card2_x +  72, card_y + 84 - 7, id(materialdesign_icons_30), INK, TextAlign::CENTER_LEFT, "\U000F058E");
+      it.printf(card2_x + 104, card_y + 84, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s %%", bathroom_humidity_text.c_str());
+      it.printf(card2_x +  14, card_y + 108, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "%s", bath_window1_icon);
+      it.printf(card2_x +  54, card_y + 108, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%s", bath_window1_text);
 
       draw_card(card3_x, card_y, card_w, card_h, "Lea");
-      it.printf(card3_x + 14, card_y + 72, id(materialdesign_icons_60), TextAlign::BASELINE_LEFT, "\U000F156F");
-      it.printf(card3_x + 92, card_y + 56, id(openSansBold_font), TextAlign::BASELINE_LEFT, "%s °C", lea_temp.c_str());
-      it.printf(card3_x + 14, card_y + 108, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "%s", lea_window_icon);
-      it.printf(card3_x + 54, card_y + 108, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", lea_window_text);
+      it.printf(card3_x + 14, card_y + 72, id(materialdesign_icons_60), INK, TextAlign::BASELINE_LEFT, "\U000F156F");
+      it.printf(card3_x + 92, card_y + 56, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "%s °C", lea_temp.c_str());
+      it.printf(card3_x + 14, card_y + 108, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "%s", lea_window_icon);
+      it.printf(card3_x + 54, card_y + 108, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%s", lea_window_text);
 
       draw_card(card4_x, card_y, card_w, card_h, "Hausstatus");
-      it.printf(card4_x + 14, card_y + 49, id(materialdesign_icons_30), TextAlign::BASELINE_LEFT, "%s", vent_icon);
-      it.printf(card4_x + 54, card_y + 49, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", vent_text);
-      it.printf(card4_x + 14, card_y + 78, id(materialdesign_icons_30), TextAlign::BASELINE_LEFT, "\U000F0917");
-      it.printf(card4_x + 54, card_y + 78, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", dryer_text.c_str());
-      it.printf(card4_x + 14, card_y + 107, id(materialdesign_icons_30), TextAlign::BASELINE_LEFT, "%s", mold_icon);
-      it.printf(card4_x + 54, card_y + 107, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%s", mold_text.c_str());
+      it.printf(card4_x + 14, card_y + 49, id(materialdesign_icons_30), INK, TextAlign::BASELINE_LEFT, "%s", vent_icon);
+      it.printf(card4_x + 54, card_y + 49, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%s", vent_text);
+      it.printf(card4_x + 14, card_y + 78, id(materialdesign_icons_30), INK, TextAlign::BASELINE_LEFT, "\U000F0917");
+      it.printf(card4_x + 54, card_y + 78, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%s", dryer_text.c_str());
+      it.printf(card4_x + 14, card_y + 107, id(materialdesign_icons_30), INK, TextAlign::BASELINE_LEFT, "%s", mold_icon);
+      it.printf(card4_x + 54, card_y + 107, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%s", mold_text.c_str());
 
       // Weekly agenda: rolling 7 days (today + 6) with waste collection icons.
       // Source format: 7 x "weekday;dd.mm.;codes" (see templates/waste.yaml).
-      it.rectangle(agenda_x, bottom_y, agenda_w, bottom_h);
-      it.printf(agenda_x + 14, bottom_y + 22, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Termine der Woche");
+      it.rectangle(agenda_x, bottom_y, agenda_w, bottom_h, INK);
+      it.printf(agenda_x + 14, bottom_y + 22, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "Termine der Woche");
 
       std::string agenda_raw = id(epaper_waste_week).has_state() ? id(epaper_waste_week).state : "";
       std::vector<std::string> agenda_parts = split_csv(agenda_raw);
@@ -533,7 +569,7 @@ display:
       const int slot_w = (agenda_w - 16) / agenda_days;
       if (agenda_parts.size() < static_cast<size_t>(agenda_days * 3)) {
         ESP_LOGI(TAG, "invalid waste week state: %s", agenda_raw.c_str());
-        it.printf(agenda_x + agenda_w / 2, bottom_y + 80, id(openSansBold_font), TextAlign::BASELINE_CENTER, "Keine Daten");
+        it.printf(agenda_x + agenda_w / 2, bottom_y + 80, id(openSansBold_font), INK, TextAlign::BASELINE_CENTER, "Keine Daten");
       } else {
         for (int i = 0; i < agenda_days; i++) {
           int slot_x = agenda_x + 8 + (i * slot_w);
@@ -544,17 +580,17 @@ display:
 
           // Today (first slot) is shown inverted
           if (i == 0) {
-            it.filled_rectangle(slot_x + 4, bottom_y + 32, slot_w - 8, 26);
-            it.printf(cx, bottom_y + 52, id(openSansBold_font), COLOR_OFF, TextAlign::BASELINE_CENTER, "%s", day.c_str());
+            it.filled_rectangle(slot_x + 4, bottom_y + 32, slot_w - 8, 26, INK);
+            it.printf(cx, bottom_y + 52, id(openSansBold_font), PAPER, TextAlign::BASELINE_CENTER, "%s", day.c_str());
           } else {
-            it.printf(cx, bottom_y + 52, id(openSansBold_font), TextAlign::BASELINE_CENTER, "%s", day.c_str());
+            it.printf(cx, bottom_y + 52, id(openSansBold_font), INK, TextAlign::BASELINE_CENTER, "%s", day.c_str());
           }
-          it.printf(cx, bottom_y + 72, id(openSansBold_font_small), TextAlign::BASELINE_CENTER, "%s", date.c_str());
+          it.printf(cx, bottom_y + 72, id(openSansBold_font_small), INK, TextAlign::BASELINE_CENTER, "%s", date.c_str());
 
           // Up to two icons per row, at most two rows
           int count = std::min<int>(codes.size(), 4);
           if (count == 0) {
-            it.printf(cx, bottom_y + 108, id(openSansBold_font_small), TextAlign::BASELINE_CENTER, "-");
+            it.printf(cx, bottom_y + 108, id(openSansBold_font_small), INK, TextAlign::BASELINE_CENTER, "-");
           }
           for (int c = 0; c < count; c++) {
             int in_row = (count > 2 && c >= 2) ? count - 2 : std::min(count, 2);
@@ -562,25 +598,25 @@ display:
             int row = c / 2;
             int icon_x = (in_row == 1) ? cx : cx - 16 + (col * 32);
             int icon_y = (count > 2) ? bottom_y + 98 + (row * 28) : bottom_y + 110;
-            it.printf(icon_x, icon_y, id(materialdesign_icons_30), TextAlign::BASELINE_CENTER, "%s", waste_icon(codes[c]));
+            it.printf(icon_x, icon_y, id(materialdesign_icons_30), INK, TextAlign::BASELINE_CENTER, "%s", waste_icon(codes[c]));
           }
 
           if (i < agenda_days - 1) {
-            it.line(slot_x + slot_w, bottom_y + 34, slot_x + slot_w, bottom_y + bottom_h - 10);
+            it.line(slot_x + slot_w, bottom_y + 34, slot_x + slot_w, bottom_y + bottom_h - 10, INK);
           }
         }
       }
 
-      it.rectangle(utility_x, bottom_y, utility_w, bottom_h);
-      it.printf(utility_x + 14, bottom_y + 22, id(openSansBold_font), TextAlign::BASELINE_LEFT, "Verbrauch");
-      it.printf(utility_x + 14, bottom_y + 65, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F1B29");
+      it.rectangle(utility_x, bottom_y, utility_w, bottom_h, INK);
+      it.printf(utility_x + 14, bottom_y + 22, id(openSansBold_font), INK, TextAlign::BASELINE_LEFT, "Verbrauch");
+      it.printf(utility_x + 14, bottom_y + 65, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "\U000F1B29");
       my_tools.RenderDiagram(id(water_meter_history), utility_x + 52, bottom_y + 70, utility_w - 68, 28);
-      it.printf(utility_x + 14, bottom_y + 113, id(materialdesign_icons_35), TextAlign::BASELINE_LEFT, "\U000F1904");
+      it.printf(utility_x + 14, bottom_y + 113, id(materialdesign_icons_35), INK, TextAlign::BASELINE_LEFT, "\U000F1904");
       my_tools.RenderDiagram(id(power_history), utility_x + 52, bottom_y + 118, utility_w - 68, 28);
 
-      it.line(margin, 438, canvas_width - margin, 438);
+      it.line(margin, 438, canvas_width - margin, 438, INK);
       if (id(ip_address).has_state()) {
-        it.printf(margin, 462, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "IP %s", id(ip_address).state.c_str());
+        it.printf(margin, 462, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "IP %s", id(ip_address).state.c_str());
       }
 
       if (id(wifisignal).has_state()) {
@@ -596,12 +632,12 @@ display:
           wifi_icon = "\U000F091F";
         }
         // Center the icon on the small status text (baseline 462, 12 px font)
-        it.printf(208, 457, id(materialdesign_icons_32), TextAlign::CENTER_LEFT, "%s", wifi_icon);
-        it.printf(244, 462, id(openSansBold_font_small), TextAlign::BASELINE_LEFT, "%0.0f dBm", wifi_value);
+        it.printf(208, 457, id(materialdesign_icons_32), INK, TextAlign::CENTER_LEFT, "%s", wifi_icon);
+        it.printf(244, 462, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT, "%0.0f dBm", wifi_value);
       }
 
       it.printf(
-          360, 462, id(openSansBold_font_small), TextAlign::BASELINE_LEFT,
+          360, 462, id(openSansBold_font_small), INK, TextAlign::BASELINE_LEFT,
           "Build %c%c%c%c-%02d-%02d %02d:%02d",
           __DATE__[7], __DATE__[8], __DATE__[9], __DATE__[10],
           ([]() {

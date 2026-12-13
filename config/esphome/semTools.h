@@ -14,8 +14,12 @@
 class semTools
 {
 public:
-  semTools(esphome::display::Display &display, esphome::font::Font *symbolFont, esphome::font::Font *labelFont)
-      : display_(display), symbolFont_(symbolFont), labelFont_(labelFont) {}
+  // ink: drawing color for all output. Display drivers disagree on whether
+  // COLOR_ON means black (waveshare_epaper) or white (epaper_spi), so callers
+  // pass it explicitly. Defaults to COLOR_ON for the legacy behaviour.
+  semTools(esphome::display::Display &display, esphome::font::Font *symbolFont, esphome::font::Font *labelFont,
+           esphome::Color ink = esphome::display::COLOR_ON)
+      : display_(display), symbolFont_(symbolFont), labelFont_(labelFont), ink_(ink) {}
 
   // FIX 2026-07: std::stoi("unknown"/"unavailable") threw an exception and
   // caused an ESP reboot loop. Now: strict validation,
@@ -72,8 +76,8 @@ public:
     }
 
     ESP_LOGD("render battery", "printing");
-    display_.print(x1, y1, symbolFont_, symbol.c_str());
-    display_.print(x1 + 5, y1 + 22, labelFont_, label.c_str());
+    display_.print(x1, y1, symbolFont_, ink_, symbol.c_str());
+    display_.print(x1 + 5, y1 + 22, labelFont_, ink_, label.c_str());
     ESP_LOGD("render battery", "done");
   }
 
@@ -81,8 +85,8 @@ public:
   {
     display_.start_clipping(x1 - 2, y1 - dy - 2, x1 + dx + 2, y1 + 2);
 
-    display_.line(x1, y1 - dy, x1, y1);
-    display_.line(x1, y1, x1 + dx, y1);
+    display_.line(x1, y1 - dy, x1, y1, ink_);
+    display_.line(x1, y1, x1 + dx, y1, ink_);
 
     // FIX 2026-07: previously pointer comparison (csv.c_str() == "unavailable") instead of
     // content comparison; std::stoi also crashed on non-numeric tokens.
@@ -132,7 +136,7 @@ public:
 
             ESP_LOGD("render csv", "value = %d, rx1 = %d, ry1 = %d, barWidth = %d, rdy + 1 = %d", value, rx1, ry1, barWidth, rdy + 1);
 
-            display_.filled_rectangle(rx1, ry1, barWidth, rdy + 1);
+            display_.filled_rectangle(rx1, ry1, barWidth, rdy + 1, ink_);
 
             i++;
           }
@@ -167,6 +171,9 @@ private:
 
 private:
   esphome::font::Font *labelFont_;
+
+private:
+  esphome::Color ink_;
 
   std::vector<std::string> split(const std::string &s, char delimiter)
   {

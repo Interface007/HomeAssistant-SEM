@@ -39,7 +39,7 @@ esp32:
   variant: esp32s2
   flash_size: 4MB
   framework:
-    type: arduino
+    type: esp-idf
 
 logger: !include ./includes/logger.yaml
 api: !include ./includes/api.yaml

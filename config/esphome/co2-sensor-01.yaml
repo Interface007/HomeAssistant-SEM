@@ -125,6 +125,33 @@ ota: !include ./includes/ota.yaml
 wifi: !include ./includes/wifi_common.yaml
 web_server: !include ./includes/web.yaml
 
+###########################################################
+#  Bluetooth proxy (ground floor)
+###########################################################
+# Second receiver for the Shelly BLU Door/Window sensors (BTHome over
+# BLE). ble-proxy-upstairs-01 in the attic covers the first floor well,
+# but the ground-floor contacts (bedroom shelly_dw_01, toilet
+# shelly_dw_02) reached it only at -77..-80 dBm. Home Assistant takes
+# every advertisement from whichever scanner hears it best, so a second
+# proxy only adds coverage. The Shelly BLU gateway is no help here: it
+# is not registered as a Bluetooth scanner in Home Assistant.
+#
+# This board is a good host: the S3 has the RAM for BLE plus the web
+# server, esp-idf is already in use, and the SCD41 load is negligible.
+# The S3 shares one 2.4 GHz radio between WiFi and BLE; the default
+# scan window leaves WiFi enough airtime.
+#
+# Passive scanning: the BLU sensors broadcast their BTHome data anyway,
+# scan requests would only make them answer and drain their batteries.
+esp32_ble_tracker:
+  scan_parameters:
+    active: false
+
+# Connectable proxy, so Home Assistant can also reach BLE devices that
+# need an active connection.
+bluetooth_proxy:
+  active: true
+
 i2c:
   sda: ${pin_sda}
   scl: ${pin_scl}

@@ -20,6 +20,16 @@
 # keeps the heating off outside the heating season: if a TRV was already
 # off when the window opened, it is restored to off.
 #
+# Lifecycle of the snapshot scene (scene.trv_restore_<area>):
+#   - created on the FIRST window-open of an airing session only; while it
+#     exists, further openings just switch the TRVs off again and never
+#     overwrite it (otherwise a second opening would snapshot "off").
+#   - activated and deleted once all windows of the room have been closed
+#     for 30 s, no matter how long the last opening was. A short re-opening
+#     can therefore no longer leave the TRVs switched off.
+# Existence is checked via the scene domain list instead of states[...] so
+# the check does not depend on how the full entity_id is looked up.
+#
 # NOTE: the tado X TRVs are integrated via Matter (local), so tado's own
 # cloud-side open-window detection is not available as an entity here.
 # If a tado schedule is active it may re-apply a setpoint while the window
@@ -29,7 +39,8 @@
   alias: "TRV off on window open"
   description: >
     Turns off all TRVs of a room once one of its windows has been open for
-    30 s. The previous state is stored in scene.trv_restore_<area>.
+    30 s. The previous state is stored in scene.trv_restore_<area>,
+    unless a snapshot from the current airing session already exists.
   mode: queued
   max: 10
   triggers:
@@ -47,16 +58,28 @@
     area: "{{ trigger.entity_id.split('.')[1] | replace('_window_open', '') }}"
     trvs: >
       {{ area_entities(area) | select('match', 'climate\.') | list }}
+    scene_id: "scene.trv_restore_{{ area }}"
+    snapshot_exists: >
+      {{ scene_id in (states.scene | map(attribute='entity_id') | list) }}
   conditions:
     # Nothing to do in rooms without TRVs (also catches a typo in the
     # sensor name, because the area would then resolve to nothing).
     - condition: template
       value_template: "{{ trvs | count > 0 }}"
   actions:
-    - action: scene.create
-      data:
-        scene_id: "trv_restore_{{ area }}"
-        snapshot_entities: "{{ trvs }}"
+    # Snapshot only on the first opening of an airing session. A later
+    # opening (before the restore ran) would otherwise snapshot the TRVs
+    # in their already switched-off state.
+    - if:
+        - condition: template
+          value_template: "{{ not snapshot_exists }}"
+      then:
+        - action: scene.create
+          data:
+            scene_id: "trv_restore_{{ area }}"
+            snapshot_entities: "{{ trvs }}"
+    # Always switch off, also on repeated openings: a tado schedule may
+    # have re-applied a setpoint in the meantime.
     - action: climate.turn_off
       target:
         entity_id: "{{ trvs }}"
@@ -65,7 +88,8 @@
   alias: "TRV restore on window closed"
   description: >
     Restores the TRV state saved by "TRV off on window open" once every
-    window of the room has been closed for 30 s.
+    window of the room has been closed for 30 s, then deletes the snapshot
+    so the next airing session starts with a fresh one.
   mode: queued
   max: 10
   triggers:
@@ -82,22 +106,24 @@
   variables:
     area: "{{ trigger.entity_id.split('.')[1] | replace('_window_open', '') }}"
     scene_id: "scene.trv_restore_{{ area }}"
-    open_seconds: >
-      {{ (trigger.to_state.last_changed
-          - trigger.from_state.last_changed).total_seconds() }}
   conditions:
-    # The window must have been open long enough for the off-automation to
-    # have run. Without this check a short airing (< 30 s) would restore a
-    # snapshot that belongs to an earlier cycle.
-    - condition: template
-      value_template: "{{ open_seconds | float(0) >= 30 }}"
+    # Only restore if a snapshot exists. There is deliberately no check on
+    # how long the window was open: the snapshot is deleted after every
+    # restore, so it can never belong to an earlier cycle, and a short
+    # re-opening after a long airing must still restore the heating.
     # Scenes created at runtime do not survive a HA restart - in that case
     # there is nothing to restore and the TRVs stay off.
     # Check for existence only: a scene created via scene.create stays in
     # state "unknown" until it is activated, so has_value() is always false.
     - condition: template
-      value_template: "{{ states[scene_id] is not none }}"
+      value_template: >
+        {{ scene_id in (states.scene | map(attribute='entity_id') | list) }}
   actions:
     - action: scene.turn_on
+      target:
+        entity_id: "{{ scene_id }}"
+    # scene.delete only works for scenes created via scene.create, which is
+    # exactly the case here.
+    - action: scene.delete
       target:
         entity_id: "{{ scene_id }}"

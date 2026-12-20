@@ -565,9 +565,23 @@
 
 # --------------------------- LAUNDRY ROOM ------------------------------
 # Source: sonoff_th_09 -> laundry_room_*.
-# TODO: if the laundry room turns out to be below-grade/basement (like
-# storage_room), switch Ventilation Recommended to the storage_room-style
-# logic with the outdoor-dew-point safety check to avoid summer condensation.
+# Basement (floor registry; 60 days of data 2026-10..12 show the same
+# behaviour as storage_room: identical daily range and correlation with the
+# outdoor temperature). Therefore:
+#  - wall temperature: the measured basement wall of storage_room, shifted
+#    by HALF of how much colder the laundry room air is (it is ~0.4 K colder
+#    on average). Capped at the measured wall, so the proxy never errs warm.
+#    Factor 0.5 from an IR spot check on 2026-12-20 (one reading, repeat on
+#    colder days): storage room wall next to the probe 16.7, laundry room
+#    north and east wall 16.0 -> the laundry wall is 0.7 K colder, while its
+#    air was 1.5 K colder (17.3 vs 15.8). Same instrument, so its offset
+#    cancels (the IR read 1.7 K above the probe). With the full shift the
+#    proxy said 13.5 / 79 % surface RH, with half of it 14.3 / 75 %.
+#    Data: home repo, messwerte/oberflaechentemperaturen.csv.
+#    The former f_Rsi estimate against outdoor air does not fit a wall
+#    that borders soil.
+#  - ventilation: storage_room-style logic with the outdoor dew point
+#    safety check against summer condensation.
 - sensor:
     - name: "Laundry Room Absolute Humidity"
       unique_id: laundry_room_absolute_humidity
@@ -595,7 +609,8 @@
         {{ dew_point(states('sensor.laundry_room_temperature') | float,
                      states('sensor.laundry_room_humidity') | float) | float | round(1) }}
 
-    # Estimated wall temperature via f_Rsi (calibration see climate.jinja)
+    # Proxy: measured storage-room basement wall, shifted by half the air
+    # temperature difference and capped (see block header).
     - name: "Laundry Room Wall Temperature"
       unique_id: laundry_room_wall_temperature
       default_entity_id: sensor.laundry_room_wall_temperature
@@ -603,12 +618,14 @@
       device_class: temperature
       state_class: measurement
       availability: >
-        {{ has_value('sensor.laundry_room_temperature') and has_value('sensor.outdoor_temperature') }}
+        {{ has_value('sensor.storage_room_wall_temperature')
+           and has_value('sensor.storage_room_temperature')
+           and has_value('sensor.laundry_room_temperature') }}
       state: >
-        {% from 'climate.jinja' import wall_temp_estimate, f_rsi %}
-        {{ wall_temp_estimate(states('sensor.outdoor_temperature') | float,
-                              states('sensor.laundry_room_temperature') | float,
-                              f_rsi('laundry_room') | float) | float | round(1) }}
+        {% set wall = states('sensor.storage_room_wall_temperature') | float %}
+        {% set shift = states('sensor.laundry_room_temperature') | float
+                     - states('sensor.storage_room_temperature') | float %}
+        {{ [wall, wall + 0.5 * shift] | min | round(1) }}
 
     - name: "Laundry Room Wall Surface Humidity"
       unique_id: laundry_room_wall_surface_humidity
@@ -644,14 +661,22 @@
       availability: "{{ has_value('sensor.laundry_room_wall_surface_humidity_24h') }}"
       state: "{{ states('sensor.laundry_room_wall_surface_humidity_24h') | float >= 80 }}"
 
+    # Basement logic as in storage_room: drier outside AND outdoor dew point
+    # at least 2 K below the wall (no summer condensation on cool walls).
     - name: "Laundry Room Ventilation Recommended"
       unique_id: laundry_room_ventilation_recommended
       default_entity_id: binary_sensor.laundry_room_ventilation_recommended
       icon: mdi:window-open-variant
       availability: >
-        {{ has_value('sensor.laundry_room_absolute_humidity') and has_value('sensor.outdoor_absolute_humidity') }}
+        {{ has_value('sensor.laundry_room_absolute_humidity')
+           and has_value('sensor.outdoor_absolute_humidity')
+           and has_value('sensor.outdoor_dew_point')
+           and has_value('sensor.laundry_room_wall_temperature') }}
       state: >
         {% set d = states('sensor.laundry_room_absolute_humidity') | float
                  - states('sensor.outdoor_absolute_humidity') | float %}
-        {{ d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 }}
+        {% set drier = d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 %}
+        {% set safe = states('sensor.outdoor_dew_point') | float
+                    < states('sensor.laundry_room_wall_temperature') | float - 2 %}
+        {{ drier and safe }}
 

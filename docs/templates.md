@@ -75,16 +75,35 @@ Two rooms measure it with a DS18B20 glued into the masonry:
 | `living_room` | `temp-sensor-wall-01` |
 | `storage_room` | `cellar-fan-01` |
 
-The rest estimate it from the DIN 4108-2 temperature factor
-`f_Rsi = (T_wall − T_out) / (T_in − T_out)`. The values in `climate.jinja`
-are **placeholders**. To calibrate: on a winter night with at least 10 K
-difference, measure the coldest wall spot with an IR thermometer and
-compute the factor. `sensor.living_room_f_rsi_live` shows the measured
-reference for a room that has a real sensor.
+The basement rooms without a probe borrow the measured storage-room wall:
+`boiler_room` and `staircase_basement` take it as is (both are warmer than
+the storage room, so the proxy errs cold), `laundry_room` takes it shifted
+by how much colder its air is, capped at the measured value.
+
+The remaining rooms estimate it from the DIN 4108-2 temperature factor
+`f_Rsi = (T_wall − T_out) / (T_in − T_out)`.
+
+**Check against measurements (2026-12-19, 60 days):** the measured living
+room wall gives f_Rsi 0.68–0.70 on nights with ≥ 15 K difference
+(p10 0.65, p90 0.77), far below the former placeholder 0.85. The estimated
+rooms now use **0.75** — a deliberate middle between the one measured wall
+and the old placeholder. Calibrate each room on a winter night with at
+least 10 K difference: measure the coldest wall spot with an IR
+thermometer, compute the factor and enter it in `climate.jinja`.
+`sensor.living_room_f_rsi_live` shows the measured reference.
+
+Other assumptions checked in the same run, all holding:
+
+| Assumption | Measured |
+| --- | --- |
+| Room sensors represent the room's moisture | absolute humidity agrees with the TRVs/CO₂ sensor within ±0.25 g/m³ in most rooms (bedroom TRV, living room TRV 05 and bathroom TRV deviate 0.5–1 g/m³ — TRV sensors, not the room sensors) |
+| Boiler room warmer than storage room | +5.1 K, 100 % of hours |
+| Staircase (basement) warmer than storage room | +0.2 K, 94 % of hours — holds, but only just |
+| Outdoor = minimum of both sensors | terrace reads 0.5 K (night) to 0.7 K (day, up to 3.4 K in sun) warmer; the minimum avoids that |
 
 The estimate is weakest for cellars: the formula works against *outside
-air temperature*, while cellar walls border soil. That is why
-`storage_room` was switched to a real measurement and why no `f_Rsi Live`
+air temperature*, while cellar walls border soil. That is why the basement
+rooms use the measured storage-room wall and why no `f_Rsi Live`
 diagnostic exists for it — the value would not be interpretable.
 
 ## 24-hour statistics

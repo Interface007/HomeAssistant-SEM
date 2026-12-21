@@ -36,23 +36,29 @@
   {{ t_out + f_rsi * (t_in - t_out) }}
 {%- endmacro %}
 
-{# f_Rsi per room — PLACEHOLDER!
+{# f_Rsi per room for rooms without a wall probe.
+  Checked 2026-12-19 against 60 days of measurements: the only measured
+  exterior wall (living_room, sensor.living_room_f_rsi_live, nights with
+  ΔT >= 15 K) gives f_Rsi 0.68-0.70 (p10 0.65, p90 0.77). The former
+  placeholder 0.85 was therefore too warm and underestimated the mould
+  risk. The estimated rooms now use 0.75 - between the measured value and
+  the old placeholder, chosen deliberately to avoid alarms based on a
+  single reference wall.
   TODO: In winter (ΔT >= 10 K, at night), measure each room at the
   coldest point with an IR thermometer and enter values here:
   f_Rsi = (T_wall - T_outdoor) / (T_indoor - T_outdoor)
-  Reference: live value sensor.living_room_f_rsi_live (measured wall).
 
-  living_room and storage_room no longer use these values — both walls are
-  measured directly. Their entries stay as documentation of the previous
-  estimate; the remaining rooms still rely on them. #}
+  living_room and storage_room are measured directly, laundry_room borrows
+  the measured basement wall; their entries here are documentation only. #}
 {% macro f_rsi(room) -%}
   {{ {
-    'living_room':  0.90,
-    'bedroom':      0.85,
+    'living_room':  0.70,
+    'bedroom':      0.75,
     'storage_room': 0.75,
-    'bathroom':     0.85,
-    'lea_room':     0.85,
-    'anna_room':    0.85,
-    'laundry_room': 0.85
-  }.get(room, 0.85) }}
+    'bathroom':     0.75,
+    'lea_room':     0.75,
+    'anna_room':    0.75,
+    'kitchen':      0.75,
+    'toilet':       0.75
+  }.get(room, 0.75) }}
 {%- endmacro %}

@@ -110,6 +110,30 @@ views:
           - type: tile
             entity: sensor.laundry_room_humidity
             name: Waschraum rF
+          - type: tile
+            entity: sensor.kitchen_temperature
+            name: Küche
+          - type: tile
+            entity: sensor.kitchen_humidity
+            name: Küche rF
+          - type: tile
+            entity: sensor.toilet_temperature
+            name: Gäste-WC
+          - type: tile
+            entity: sensor.toilet_humidity
+            name: Gäste-WC rF
+          - type: tile
+            entity: sensor.boiler_room_temperature
+            name: Heizungskeller
+          - type: tile
+            entity: sensor.boiler_room_humidity
+            name: Heizungskeller rF
+          - type: tile
+            entity: sensor.staircase_basement_temperature
+            name: Treppe Keller
+          - type: tile
+            entity: sensor.staircase_basement_humidity
+            name: Treppe Keller rF
 
       - type: grid
         cards:
@@ -138,6 +162,18 @@ views:
             entity: binary_sensor.laundry_room_mold_risk
             name: Waschraum Schimmel
           - type: tile
+            entity: binary_sensor.kitchen_mold_risk
+            name: Küche Schimmel
+          - type: tile
+            entity: binary_sensor.toilet_mold_risk
+            name: Gäste-WC Schimmel
+          - type: tile
+            entity: binary_sensor.boiler_room_mold_risk
+            name: Heizungskeller Schimmel
+          - type: tile
+            entity: binary_sensor.staircase_basement_mold_risk
+            name: Treppe Keller Schimmel
+          - type: tile
             entity: binary_sensor.living_room_ventilation_recommended
             name: Wohnzimmer lüften?
           - type: tile
@@ -158,6 +194,18 @@ views:
           - type: tile
             entity: binary_sensor.laundry_room_ventilation_recommended
             name: Waschraum lüften?
+          - type: tile
+            entity: binary_sensor.kitchen_ventilation_recommended
+            name: Küche lüften?
+          - type: tile
+            entity: binary_sensor.toilet_ventilation_recommended
+            name: Gäste-WC lüften?
+          - type: tile
+            entity: binary_sensor.boiler_room_ventilation_recommended
+            name: Heizungskeller lüften?
+          - type: tile
+            entity: binary_sensor.staircase_basement_ventilation_recommended
+            name: Treppe Keller lüften?
 
       - type: grid
         cards:
@@ -280,6 +328,10 @@ views:
               - sensor.lea_room_absolute_humidity
               - sensor.anna_room_absolute_humidity
               - sensor.laundry_room_absolute_humidity
+              - sensor.kitchen_absolute_humidity
+              - sensor.toilet_absolute_humidity
+              - sensor.boiler_room_absolute_humidity
+              - sensor.staircase_basement_absolute_humidity
               - sensor.outdoor_absolute_humidity
       - type: grid
         cards:
@@ -295,6 +347,10 @@ views:
               - sensor.lea_room_wall_surface_humidity_24h
               - sensor.anna_room_wall_surface_humidity_24h
               - sensor.laundry_room_wall_surface_humidity_24h
+              - sensor.kitchen_wall_surface_humidity_24h
+              - sensor.toilet_wall_surface_humidity_24h
+              - sensor.boiler_room_wall_surface_humidity_24h
+              - sensor.staircase_basement_wall_surface_humidity_24h
       - type: grid
         cards:
           - type: heading

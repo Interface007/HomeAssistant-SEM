@@ -6,7 +6,7 @@
 - platform: integration
   name: solarbank_01_charge_energy
   unique_id: solarbank_01_charge_energy
-  source: sensor.anker_solarbank_01_charge_power  # nach Anwendung von renames.csv
+  source: sensor.anker_solarbank_01_charge_power  # after applying renames.csv
   method: left
   unit_prefix: k
   unit_time: h
@@ -14,7 +14,7 @@
 - platform: integration
   name: solarbank_01_discharge_energy
   unique_id: solarbank_01_discharge_energy
-  source: sensor.anker_solarbank_01_discharge_power  # nach Anwendung von renames.csv
+  source: sensor.anker_solarbank_01_discharge_power  # after applying renames.csv
   method: left
   unit_prefix: k
   unit_time: h
@@ -82,6 +82,42 @@
   name: "laundry_room_wall_surface_humidity_24h"
   unique_id: laundry_room_wall_surface_humidity_24h
   entity_id: sensor.laundry_room_wall_surface_humidity
+  state_characteristic: mean
+  max_age:
+    hours: 24
+  sampling_size: 1500
+
+- platform: statistics
+  name: "kitchen_wall_surface_humidity_24h"
+  unique_id: kitchen_wall_surface_humidity_24h
+  entity_id: sensor.kitchen_wall_surface_humidity
+  state_characteristic: mean
+  max_age:
+    hours: 24
+  sampling_size: 1500
+
+- platform: statistics
+  name: "toilet_wall_surface_humidity_24h"
+  unique_id: toilet_wall_surface_humidity_24h
+  entity_id: sensor.toilet_wall_surface_humidity
+  state_characteristic: mean
+  max_age:
+    hours: 24
+  sampling_size: 1500
+
+- platform: statistics
+  name: "boiler_room_wall_surface_humidity_24h"
+  unique_id: boiler_room_wall_surface_humidity_24h
+  entity_id: sensor.boiler_room_wall_surface_humidity
+  state_characteristic: mean
+  max_age:
+    hours: 24
+  sampling_size: 1500
+
+- platform: statistics
+  name: "staircase_basement_wall_surface_humidity_24h"
+  unique_id: staircase_basement_wall_surface_humidity_24h
+  entity_id: sensor.staircase_basement_wall_surface_humidity
   state_characteristic: mean
   max_age:
     hours: 24

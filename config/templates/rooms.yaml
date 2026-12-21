@@ -2,7 +2,10 @@
 # Room-climate calculations per room
 #   living_room  -> sonoff_th_02 + measured wall temperature (ESP32)
 #   bedroom      -> sonoff_th_01 (wall estimated via f_Rsi)
-#   storage_room -> sonoff_th_04 (basement; wall estimated, special ventilation logic)
+#   storage_room -> sonoff_th_04 (basement; wall measured, special ventilation logic)
+#   laundry_room -> sonoff_th_09 (basement; wall = storage room's, shifted)
+#   kitchen, toilet -> sonoff_th_13, _12 (wall estimated via f_Rsi)
+#   boiler_room, staircase_basement -> sonoff_th_11, _10 (wall = storage room's)
 #
 # Pattern for additional rooms: copy block, change entities + room name,
 # add f_Rsi in custom_templates/climate.jinja.
@@ -680,3 +683,382 @@
                     < states('sensor.laundry_room_wall_temperature') | float - 2 %}
         {{ drier and safe }}
 
+# Added 2026-12-13 for sonoff_th_10..13 (same patterns as above).
+# --------------------------- KITCHEN ------------------------------
+# Source: sonoff_th_13 -> kitchen_* (outside the east side of the north wall
+# cabinets, ~1.8 m up: reads warmer than the room, so the estimated wall
+# temperature errs high and the risk errs low).
+- sensor:
+    - name: "Kitchen Absolute Humidity"
+      unique_id: kitchen_absolute_humidity
+      default_entity_id: sensor.kitchen_absolute_humidity
+      unit_of_measurement: "g/m³"
+      state_class: measurement
+      icon: mdi:water-outline
+      availability: >
+        {{ has_value('sensor.kitchen_temperature') and has_value('sensor.kitchen_humidity') }}
+      state: >
+        {% from 'climate.jinja' import abs_humidity %}
+        {{ abs_humidity(states('sensor.kitchen_temperature') | float,
+                        states('sensor.kitchen_humidity') | float) | float | round(2) }}
+
+    - name: "Kitchen Dew Point"
+      unique_id: kitchen_dew_point
+      default_entity_id: sensor.kitchen_dew_point
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.kitchen_temperature') and has_value('sensor.kitchen_humidity') }}
+      state: >
+        {% from 'climate.jinja' import dew_point %}
+        {{ dew_point(states('sensor.kitchen_temperature') | float,
+                     states('sensor.kitchen_humidity') | float) | float | round(1) }}
+
+    # Estimated wall temperature via f_Rsi (calibration see climate.jinja)
+    - name: "Kitchen Wall Temperature"
+      unique_id: kitchen_wall_temperature
+      default_entity_id: sensor.kitchen_wall_temperature
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.kitchen_temperature') and has_value('sensor.outdoor_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_temp_estimate, f_rsi %}
+        {{ wall_temp_estimate(states('sensor.outdoor_temperature') | float,
+                              states('sensor.kitchen_temperature') | float,
+                              f_rsi('kitchen') | float) | float | round(1) }}
+
+    - name: "Kitchen Wall Surface Humidity"
+      unique_id: kitchen_wall_surface_humidity
+      default_entity_id: sensor.kitchen_wall_surface_humidity
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:water-percent-alert
+      availability: >
+        {{ has_value('sensor.kitchen_temperature')
+           and has_value('sensor.kitchen_humidity')
+           and has_value('sensor.kitchen_wall_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_surface_rh %}
+        {{ wall_surface_rh(states('sensor.kitchen_temperature') | float,
+                           states('sensor.kitchen_humidity') | float,
+                           states('sensor.kitchen_wall_temperature') | float) | float | round(1) }}
+
+- binary_sensor:
+    - name: "Kitchen Condensation Risk"
+      unique_id: kitchen_condensation_risk
+      default_entity_id: binary_sensor.kitchen_condensation_risk
+      device_class: moisture
+      availability: >
+        {{ has_value('sensor.kitchen_wall_temperature') and has_value('sensor.kitchen_dew_point') }}
+      state: >
+        {{ states('sensor.kitchen_wall_temperature') | float
+           <= states('sensor.kitchen_dew_point') | float }}
+
+    - name: "Kitchen Mold Risk"
+      unique_id: kitchen_mold_risk
+      default_entity_id: binary_sensor.kitchen_mold_risk
+      device_class: problem
+      availability: "{{ has_value('sensor.kitchen_wall_surface_humidity_24h') }}"
+      state: "{{ states('sensor.kitchen_wall_surface_humidity_24h') | float >= 80 }}"
+
+    - name: "Kitchen Ventilation Recommended"
+      unique_id: kitchen_ventilation_recommended
+      default_entity_id: binary_sensor.kitchen_ventilation_recommended
+      icon: mdi:window-open-variant
+      availability: >
+        {{ has_value('sensor.kitchen_absolute_humidity') and has_value('sensor.outdoor_absolute_humidity') }}
+      state: >
+        {% set d = states('sensor.kitchen_absolute_humidity') | float
+                 - states('sensor.outdoor_absolute_humidity') | float %}
+        {{ d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 }}
+
+# --------------------------- TOILET -------------------------------
+# Source: sonoff_th_12 -> toilet_* (guest WC, inside the mirror cabinet above
+# the washbasin: cabinet air lags the room after a shower).
+- sensor:
+    - name: "Toilet Absolute Humidity"
+      unique_id: toilet_absolute_humidity
+      default_entity_id: sensor.toilet_absolute_humidity
+      unit_of_measurement: "g/m³"
+      state_class: measurement
+      icon: mdi:water-outline
+      availability: >
+        {{ has_value('sensor.toilet_temperature') and has_value('sensor.toilet_humidity') }}
+      state: >
+        {% from 'climate.jinja' import abs_humidity %}
+        {{ abs_humidity(states('sensor.toilet_temperature') | float,
+                        states('sensor.toilet_humidity') | float) | float | round(2) }}
+
+    - name: "Toilet Dew Point"
+      unique_id: toilet_dew_point
+      default_entity_id: sensor.toilet_dew_point
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.toilet_temperature') and has_value('sensor.toilet_humidity') }}
+      state: >
+        {% from 'climate.jinja' import dew_point %}
+        {{ dew_point(states('sensor.toilet_temperature') | float,
+                     states('sensor.toilet_humidity') | float) | float | round(1) }}
+
+    # Estimated wall temperature via f_Rsi (calibration see climate.jinja)
+    - name: "Toilet Wall Temperature"
+      unique_id: toilet_wall_temperature
+      default_entity_id: sensor.toilet_wall_temperature
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.toilet_temperature') and has_value('sensor.outdoor_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_temp_estimate, f_rsi %}
+        {{ wall_temp_estimate(states('sensor.outdoor_temperature') | float,
+                              states('sensor.toilet_temperature') | float,
+                              f_rsi('toilet') | float) | float | round(1) }}
+
+    - name: "Toilet Wall Surface Humidity"
+      unique_id: toilet_wall_surface_humidity
+      default_entity_id: sensor.toilet_wall_surface_humidity
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:water-percent-alert
+      availability: >
+        {{ has_value('sensor.toilet_temperature')
+           and has_value('sensor.toilet_humidity')
+           and has_value('sensor.toilet_wall_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_surface_rh %}
+        {{ wall_surface_rh(states('sensor.toilet_temperature') | float,
+                           states('sensor.toilet_humidity') | float,
+                           states('sensor.toilet_wall_temperature') | float) | float | round(1) }}
+
+- binary_sensor:
+    - name: "Toilet Condensation Risk"
+      unique_id: toilet_condensation_risk
+      default_entity_id: binary_sensor.toilet_condensation_risk
+      device_class: moisture
+      availability: >
+        {{ has_value('sensor.toilet_wall_temperature') and has_value('sensor.toilet_dew_point') }}
+      state: >
+        {{ states('sensor.toilet_wall_temperature') | float
+           <= states('sensor.toilet_dew_point') | float }}
+
+    - name: "Toilet Mold Risk"
+      unique_id: toilet_mold_risk
+      default_entity_id: binary_sensor.toilet_mold_risk
+      device_class: problem
+      availability: "{{ has_value('sensor.toilet_wall_surface_humidity_24h') }}"
+      state: "{{ states('sensor.toilet_wall_surface_humidity_24h') | float >= 80 }}"
+
+    - name: "Toilet Ventilation Recommended"
+      unique_id: toilet_ventilation_recommended
+      default_entity_id: binary_sensor.toilet_ventilation_recommended
+      icon: mdi:window-open-variant
+      availability: >
+        {{ has_value('sensor.toilet_absolute_humidity') and has_value('sensor.outdoor_absolute_humidity') }}
+      state: >
+        {% set d = states('sensor.toilet_absolute_humidity') | float
+                 - states('sensor.outdoor_absolute_humidity') | float %}
+        {{ d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 }}
+
+# ------------------------- BOILER ROOM (Basement) -----------------
+# Source: sonoff_th_11 -> boiler_room_* (next to the network switch).
+# Basement: no own wall probe. The wall temperature is borrowed from
+# the measured basement wall in the storage room (DS18B20 on
+# cellar-fan-01) - f_Rsi against outdoor air would be wrong here,
+# basement walls border soil. The boiler room
+# is warmer than the storage room, so the proxy errs on the cold (=safe) side.
+- sensor:
+    - name: "Boiler Room Absolute Humidity"
+      unique_id: boiler_room_absolute_humidity
+      default_entity_id: sensor.boiler_room_absolute_humidity
+      unit_of_measurement: "g/m³"
+      state_class: measurement
+      icon: mdi:water-outline
+      availability: >
+        {{ has_value('sensor.boiler_room_temperature') and has_value('sensor.boiler_room_humidity') }}
+      state: >
+        {% from 'climate.jinja' import abs_humidity %}
+        {{ abs_humidity(states('sensor.boiler_room_temperature') | float,
+                        states('sensor.boiler_room_humidity') | float) | float | round(2) }}
+
+    - name: "Boiler Room Dew Point"
+      unique_id: boiler_room_dew_point
+      default_entity_id: sensor.boiler_room_dew_point
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.boiler_room_temperature') and has_value('sensor.boiler_room_humidity') }}
+      state: >
+        {% from 'climate.jinja' import dew_point %}
+        {{ dew_point(states('sensor.boiler_room_temperature') | float,
+                     states('sensor.boiler_room_humidity') | float) | float | round(1) }}
+
+    # Proxy: measured storage-room basement wall (see header).
+    - name: "Boiler Room Wall Temperature"
+      unique_id: boiler_room_wall_temperature
+      default_entity_id: sensor.boiler_room_wall_temperature
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: "{{ has_value('sensor.storage_room_wall_temperature') }}"
+      state: "{{ states('sensor.storage_room_wall_temperature') | float | round(1) }}"
+
+    - name: "Boiler Room Wall Surface Humidity"
+      unique_id: boiler_room_wall_surface_humidity
+      default_entity_id: sensor.boiler_room_wall_surface_humidity
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:water-percent-alert
+      availability: >
+        {{ has_value('sensor.boiler_room_temperature')
+           and has_value('sensor.boiler_room_humidity')
+           and has_value('sensor.boiler_room_wall_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_surface_rh %}
+        {{ wall_surface_rh(states('sensor.boiler_room_temperature') | float,
+                           states('sensor.boiler_room_humidity') | float,
+                           states('sensor.boiler_room_wall_temperature') | float) | float | round(1) }}
+
+- binary_sensor:
+    - name: "Boiler Room Condensation Risk"
+      unique_id: boiler_room_condensation_risk
+      default_entity_id: binary_sensor.boiler_room_condensation_risk
+      device_class: moisture
+      availability: >
+        {{ has_value('sensor.boiler_room_wall_temperature') and has_value('sensor.boiler_room_dew_point') }}
+      state: >
+        {{ states('sensor.boiler_room_wall_temperature') | float
+           <= states('sensor.boiler_room_dew_point') | float }}
+
+    - name: "Boiler Room Mold Risk"
+      unique_id: boiler_room_mold_risk
+      default_entity_id: binary_sensor.boiler_room_mold_risk
+      device_class: problem
+      availability: "{{ has_value('sensor.boiler_room_wall_surface_humidity_24h') }}"
+      state: "{{ states('sensor.boiler_room_wall_surface_humidity_24h') | float >= 80 }}"
+
+    # Basement special logic (basis for later fan automation):
+    #  1. AH outdoors significantly lower than indoors (same hysteresis as above)
+    #  2. AND outdoor dew point < basement wall temperature - 2 K
+    #     (otherwise summer condensation on cool basement walls)
+    - name: "Boiler Room Ventilation Recommended"
+      unique_id: boiler_room_ventilation_recommended
+      default_entity_id: binary_sensor.boiler_room_ventilation_recommended
+      icon: mdi:fan
+      availability: >
+        {{ has_value('sensor.boiler_room_absolute_humidity')
+           and has_value('sensor.outdoor_absolute_humidity')
+           and has_value('sensor.outdoor_dew_point')
+           and has_value('sensor.boiler_room_wall_temperature') }}
+      state: >
+        {% set d = states('sensor.boiler_room_absolute_humidity') | float
+                 - states('sensor.outdoor_absolute_humidity') | float %}
+        {% set drier = d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 %}
+        {% set safe = states('sensor.outdoor_dew_point') | float
+                    < states('sensor.boiler_room_wall_temperature') | float - 2 %}
+        {{ drier and safe }}
+
+# ------------------------- STAIRCASE (Basement) -------------------
+# Source: sonoff_th_10 -> staircase_basement_* (north part of the steel stair).
+# Basement: no own wall probe. The wall temperature is borrowed from
+# the measured basement wall in the storage room (DS18B20 on
+# cellar-fan-01) - f_Rsi against outdoor air would be wrong here,
+# basement walls border soil. The stair
+# is open to the ground floor, so the proxy errs on the cold (=safe) side.
+- sensor:
+    - name: "Staircase Basement Absolute Humidity"
+      unique_id: staircase_basement_absolute_humidity
+      default_entity_id: sensor.staircase_basement_absolute_humidity
+      unit_of_measurement: "g/m³"
+      state_class: measurement
+      icon: mdi:water-outline
+      availability: >
+        {{ has_value('sensor.staircase_basement_temperature') and has_value('sensor.staircase_basement_humidity') }}
+      state: >
+        {% from 'climate.jinja' import abs_humidity %}
+        {{ abs_humidity(states('sensor.staircase_basement_temperature') | float,
+                        states('sensor.staircase_basement_humidity') | float) | float | round(2) }}
+
+    - name: "Staircase Basement Dew Point"
+      unique_id: staircase_basement_dew_point
+      default_entity_id: sensor.staircase_basement_dew_point
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.staircase_basement_temperature') and has_value('sensor.staircase_basement_humidity') }}
+      state: >
+        {% from 'climate.jinja' import dew_point %}
+        {{ dew_point(states('sensor.staircase_basement_temperature') | float,
+                     states('sensor.staircase_basement_humidity') | float) | float | round(1) }}
+
+    # Proxy: measured storage-room basement wall (see header).
+    - name: "Staircase Basement Wall Temperature"
+      unique_id: staircase_basement_wall_temperature
+      default_entity_id: sensor.staircase_basement_wall_temperature
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability: "{{ has_value('sensor.storage_room_wall_temperature') }}"
+      state: "{{ states('sensor.storage_room_wall_temperature') | float | round(1) }}"
+
+    - name: "Staircase Basement Wall Surface Humidity"
+      unique_id: staircase_basement_wall_surface_humidity
+      default_entity_id: sensor.staircase_basement_wall_surface_humidity
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:water-percent-alert
+      availability: >
+        {{ has_value('sensor.staircase_basement_temperature')
+           and has_value('sensor.staircase_basement_humidity')
+           and has_value('sensor.staircase_basement_wall_temperature') }}
+      state: >
+        {% from 'climate.jinja' import wall_surface_rh %}
+        {{ wall_surface_rh(states('sensor.staircase_basement_temperature') | float,
+                           states('sensor.staircase_basement_humidity') | float,
+                           states('sensor.staircase_basement_wall_temperature') | float) | float | round(1) }}
+
+- binary_sensor:
+    - name: "Staircase Basement Condensation Risk"
+      unique_id: staircase_basement_condensation_risk
+      default_entity_id: binary_sensor.staircase_basement_condensation_risk
+      device_class: moisture
+      availability: >
+        {{ has_value('sensor.staircase_basement_wall_temperature') and has_value('sensor.staircase_basement_dew_point') }}
+      state: >
+        {{ states('sensor.staircase_basement_wall_temperature') | float
+           <= states('sensor.staircase_basement_dew_point') | float }}
+
+    - name: "Staircase Basement Mold Risk"
+      unique_id: staircase_basement_mold_risk
+      default_entity_id: binary_sensor.staircase_basement_mold_risk
+      device_class: problem
+      availability: "{{ has_value('sensor.staircase_basement_wall_surface_humidity_24h') }}"
+      state: "{{ states('sensor.staircase_basement_wall_surface_humidity_24h') | float >= 80 }}"
+
+    # Basement special logic (basis for later fan automation):
+    #  1. AH outdoors significantly lower than indoors (same hysteresis as above)
+    #  2. AND outdoor dew point < basement wall temperature - 2 K
+    #     (otherwise summer condensation on cool basement walls)
+    - name: "Staircase Basement Ventilation Recommended"
+      unique_id: staircase_basement_ventilation_recommended
+      default_entity_id: binary_sensor.staircase_basement_ventilation_recommended
+      icon: mdi:fan
+      availability: >
+        {{ has_value('sensor.staircase_basement_absolute_humidity')
+           and has_value('sensor.outdoor_absolute_humidity')
+           and has_value('sensor.outdoor_dew_point')
+           and has_value('sensor.staircase_basement_wall_temperature') }}
+      state: >
+        {% set d = states('sensor.staircase_basement_absolute_humidity') | float
+                 - states('sensor.outdoor_absolute_humidity') | float %}
+        {% set drier = d > 0.3 if is_state(this.entity_id, 'on') else d > 0.7 %}
+        {% set safe = states('sensor.outdoor_dew_point') | float
+                    < states('sensor.staircase_basement_wall_temperature') | float - 2 %}
+        {{ drier and safe }}

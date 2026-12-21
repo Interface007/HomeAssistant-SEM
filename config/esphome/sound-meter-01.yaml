@@ -8,6 +8,21 @@ esphome:
   friendly_name: ${friendly_name}
   min_version: 2024.7.0
   name_add_mac_suffix: false
+  # Workaround for a boot race in sound_level_meter: an early start (auto_start or
+  # the restored switch) reaches the microphone before i2s_audio has finished
+  # setup(); the request is silently dropped and the meter never recovers.
+  # Restart the meter once all components are set up.
+  on_boot:
+    priority: -100
+    then:
+      - delay: 1s
+      - if:
+          condition:
+            switch.is_on: decibel_meter
+          then:
+            - sound_level_meter.stop: sound_level_meter1
+            - delay: 500ms
+            - sound_level_meter.start: sound_level_meter1
   platformio_options:
     board_build.flash_mode: dio
     board_build.mcu: esp32c3
@@ -25,72 +40,114 @@ wifi: !include ./includes/wifi_common.yaml
 web_server: !include ./includes/web.yaml
 
 external_components:
-  - source: github://stas-sl/esphome-sound-level-meter
+  # dev branch: built on ESPHome's i2s_audio/microphone (ESP-IDF 6 compatible).
+  # Pinned to a commit so builds do not pick up untested changes.
+  - source: github://stas-sl/esphome-sound-level-meter@b17d9ed71be82f3adbab746b4436ebb5a0eb7b77
+    components: [sound_level_meter]
 
 ###########################################################
-#  INMP441 I²S-MEMS-Microphone (Arduino-Framework)
+#  INMP441 I2S MEMS microphone
 #
-#  SD  → GPIO7
-#  WS  → GPIO5
-#  SCK → GPIO6
-#  VDD → 3V3
-#  GND → GND
-#  L/R → GND
+#  SD  -> GPIO7
+#  WS  -> GPIO5
+#  SCK -> GPIO6
+#  VDD -> 3V3
+#  GND -> GND
+#  L/R -> GND (left channel)
 ###########################################################
-i2s:
-  bck_pin: GPIO6         # Serial Clock (SCK) → Board-Pin D4 → white
-  ws_pin: GPIO5          # Word Select (WS)   → Board-Pin D3 → grey
-  din_pin: GPIO7         # Serial Data (SD)   → Board-Pin D5 → brown
-  sample_rate: 44100     # 44.1 kHz (more stable on ESP32-C3)
-  bits_per_sample: 32    # 32 Bit (MIC liefert 24 Bit + 8 Bit Padding)
-  bits_shift: 8          # Right shift by 8 bits for 24→32 bit alignment
-  channel: left          # INMP441 mit L/R=GND → left channel
-  use_apll: false        # APLL is not supported on ESP32-C3
+i2s_audio:
+  - id: i2s_mic_bus
+    i2s_lrclk_pin: GPIO5   # Word Select (WS)   -> board pin D3 -> grey
+    i2s_bclk_pin: GPIO6    # Serial Clock (SCK) -> board pin D4 -> white
+
+microphone:
+  - platform: i2s_audio
+    id: inmp441
+    i2s_audio_id: i2s_mic_bus
+    adc_type: external
+    i2s_din_pin: GPIO7     # Serial Data (SD)   -> board pin D5 -> brown
+    pdm: false
+    channel: left
+    sample_rate: 48000     # the filter coefficients below are only valid at 48 kHz
+    bits_per_sample: 32bit # 24-bit samples, MSB-aligned in 32-bit slots
+    i2s_mode: primary
 
 ###########################################################
-#  Sound Level Meter (External Component)
+#  Sound level meter with A-weighting (dB(A) for noise logs)
+#
+#  Naming follows IEC 61672: L<weighting><time><metric>
+#    LAeq   = A-weighted equivalent continuous level
+#    LAFmax = A-weighted max with "Fast" time window (125 ms)
+#    LZpeak = unweighted (Z) peak sample
 ###########################################################
 sound_level_meter:
   id: sound_level_meter1
-  update_interval: 1s
-  buffer_size: 1024
+  microphone:
+    microphone: inmp441
+    bits_per_sample: 32
+  update_interval: 60s
+  auto_start: false        # started by on_boot, see the workaround above
   warmup_interval: 500ms
-  task_core: 0
-  mic_sensitivity: -26dB
+  task_core: 0             # ESP32-C3 is single-core (default would be 1)
+  mic_sensitivity: -26dB   # INMP441 datasheet: -26 dBFS @ 94 dB SPL
   mic_sensitivity_ref: 94dB
-  offset: -10dB # For calibration, initially set to 0 and observe raw values
-  groups:
-    - sensors:
-        - type: eq
-          name: "Leq_1s"
-        - type: max
-          name: "Lmax_1s"
-          window_size: 1s
+  offset: -10dB            # calibration offset carried over from the old setup; re-check
+  dsp_filters:
+    - id: f_inmp441        # INMP441 frequency response correction @ 48 kHz
+      type: sos
+      coeffs:
+        #  b0          b1          b2          a1          a2
+        - [1.0019784, -1.9908513, 0.9889158, -1.9951786, 0.99518436]
+    - id: f_a              # A-weighting @ 48 kHz
+      type: sos
+      coeffs:
+        #  b0           b1          b2            a1            a2
+        - [0.16999495,  0.741029,   0.52548885,  -0.11321865,  -0.056549273]
+        - [1.0,        -2.00027,    1.0002706,   -0.03433284,  -0.79215795]
+        - [1.0,        -0.709303,  -0.29071867,  -1.9822421,    0.9822986]
+  sensors:
+    # Live value for dashboards
+    - type: eq
+      name: "LAeq_1s"
+      update_interval: 1s
+      unit_of_measurement: dBA
+      dsp_filters: [f_inmp441, f_a]
+    # Values intended for the noise log
+    - type: eq
+      name: "LAeq_1min"
+      unit_of_measurement: dBA
+      dsp_filters: [f_inmp441, f_a]
+    - type: max
+      name: "LAFmax_1min"
+      window_size: 125ms
+      unit_of_measurement: dBA
+      dsp_filters: [f_inmp441, f_a]
+    - type: peak
+      name: "LZpeak_1min"
+      unit_of_measurement: dB
+      dsp_filters: [f_inmp441]
+
+sensor:
+  - platform: wifi_signal
+    name: "WiFi ESP32"
+    update_interval: 60s
 
 ###########################################################
 #  Switch to turn the sound meter on/off
 ###########################################################
 switch:
   - platform: template
-    name: "Decibel Meter ON/OFF"
-    lambda: |-
-      return id(sound_level_meter1).is_on();
+    id: decibel_meter
+    name: "Decibel Meter"
+    optimistic: true
     turn_on_action:
-      - sound_level_meter.turn_on: sound_level_meter1
+      - sound_level_meter.start: sound_level_meter1
     turn_off_action:
-      - sound_level_meter.turn_off: sound_level_meter1
+      - sound_level_meter.stop: sound_level_meter1
     restore_mode: RESTORE_DEFAULT_ON
 
   - platform: restart
     name: "Decibel Meter Reset"
-
-###########################################################
-#  System Sensors
-###########################################################
-sensor:
-  - platform: wifi_signal
-    name: "WiFi ESP32"
-    update_interval: 60s
 
 binary_sensor:
   - platform: status

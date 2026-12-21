@@ -7,7 +7,7 @@ Everything derived lives in `config/templates/`, merged as a list by
 | --- | --- |
 | [`rooms.yaml`](../config/templates/rooms.yaml) | per-room climate block, 7 rooms |
 | [`outdoor.yaml`](../config/templates/outdoor.yaml) | combined outdoor values from two sensors |
-| [`windows.yaml`](../config/templates/windows.yaml) | window groups resolved from the area registry |
+| [`windows.yaml`](../config/templates/windows.yaml) | window groups resolved from the area registry (window and outside-door contacts) |
 | [`network.yaml`](../config/templates/network.yaml) | WAN throughput, guest network share |
 | [`epaper.yaml`](../config/templates/epaper.yaml) | pre-rendered strings for the ePaper display |
 

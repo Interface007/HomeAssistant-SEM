@@ -194,6 +194,12 @@ views:
           - type: tile
             entity: binary_sensor.anna_room_window_west_left_contact
             name: Anna Fenster Westen links
+          - type: tile
+            entity: binary_sensor.living_room_window_south_contact
+            name: Wohnzimmer Fenster Süd
+          - type: tile
+            entity: binary_sensor.living_room_door_west_contact
+            name: Wohnzimmer Terrassentür
 
       - type: grid
         cards:

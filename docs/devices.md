@@ -43,7 +43,7 @@ ventilation controllers, which resolve 0.1 K.
 
 | Device | Count | Role |
 | --- | --- | --- |
-| Shelly BLU Door/Window | 6 | window contacts over BTHome/BLE |
+| Shelly BLU Door/Window | 13 | window and door contacts over BTHome/BLE (`shelly_dw_01`–`13`) |
 | Shelly Door/Window 2 | 1 | older WiFi contact |
 | Third Reality 3RWS18BZ | 5 | water leak, Zigbee |
 

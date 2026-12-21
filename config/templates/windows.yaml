@@ -9,8 +9,10 @@
 #
 # The member list is resolved dynamically from the area registry:
 # every binary_sensor in the area matching <area>_window_<orient>_contact
-# is included. Adding a new window sensor therefore only requires
-# assigning it to the right area - no change in this file.
+# or <area>_door_<orient>_contact (e.g. the living_room terrace door) is
+# included, since an open outside door cools the room just like a window.
+# Adding a new contact therefore only requires assigning it to the right
+# area - no change in this file.
 #
 # Adding a NEW ROOM: copy one block, replace the room name in name/
 # unique_id/default_entity_id and in area_entities().
@@ -26,7 +28,7 @@
         {{ expand(
              area_entities('bedroom')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
     - name: "Bathroom Window Open"
@@ -37,7 +39,7 @@
         {{ expand(
              area_entities('bathroom')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
     - name: "Toilet Window Open"
@@ -48,7 +50,7 @@
         {{ expand(
              area_entities('toilet')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
     - name: "Lea Room Window Open"
@@ -59,7 +61,7 @@
         {{ expand(
              area_entities('lea_room')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
     - name: "Anna Room Window Open"
@@ -70,11 +72,9 @@
         {{ expand(
              area_entities('anna_room')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
-    # No window contact installed yet - stays "off" until one is added to
-    # the living_room area (then reload templates once).
     - name: "Living Room Window Open"
       unique_id: living_room_window_open
       default_entity_id: binary_sensor.living_room_window_open
@@ -83,5 +83,16 @@
         {{ expand(
              area_entities('living_room')
              | select('match', 'binary_sensor\.')
-             | select('search', '_window_.*_contact$')
+             | select('search', '_(window|door)_.*_contact$')
+           ) | selectattr('state', 'eq', 'on') | list | count > 0 }}
+
+    - name: "Kitchen Window Open"
+      unique_id: kitchen_window_open
+      default_entity_id: binary_sensor.kitchen_window_open
+      device_class: window
+      state: >
+        {{ expand(
+             area_entities('kitchen')
+             | select('match', 'binary_sensor\.')
+             | select('search', '_(window|door)_.*_contact$')
            ) | selectattr('state', 'eq', 'on') | list | count > 0 }}

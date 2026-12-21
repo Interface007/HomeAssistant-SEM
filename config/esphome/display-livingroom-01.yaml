@@ -736,7 +736,7 @@ text_sensor:
     internal: true
   - platform: homeassistant
     id: outdoor_temperature
-    entity_id: sensor.epaper_temperature_outside_2
+    entity_id: sensor.epaper_temperature_outside
     internal: true
   - platform: homeassistant
     id: living_room_humidity

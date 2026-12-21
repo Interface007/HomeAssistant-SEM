@@ -77,7 +77,7 @@
 
     - name: "ePaper Temperature Outside"
       unique_id: epaper_temperature_outside
-      default_entity_id: sensor.epaper_temperature_outside_2
+      default_entity_id: sensor.epaper_temperature_outside
       availability: "{{ has_value('sensor.outdoor_temperature') }}"
       state: "{{ states('sensor.outdoor_temperature') | replace('.', ',') }}"
 

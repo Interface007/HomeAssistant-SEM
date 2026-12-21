@@ -25,7 +25,7 @@ try:
 except ImportError:
     sys.exit("Please run: pip install websockets")
 
-HA_URL = os.environ.get("HA_URL", "http://192.168.2.3:8123")
+HA_URL = os.environ.get("HA_URL", "http://192.168.2.3:8123").rstrip("/")
 TOKEN = os.environ.get("HA_TOKEN")
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "status" / "entities.csv"
 

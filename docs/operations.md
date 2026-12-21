@@ -2,11 +2,14 @@
 
 ## How this repository relates to the running system
 
-`config/` is reached over a **Samba share / network drive** pointing at the
-Home Assistant host. Editing a file here edits the live configuration; the
-Git checkout is this working copy, not something on the host.
+The live configuration is on the Home Assistant host and reachable over
+the **Samba share `//homeassistant/config`**. `config/` in this Git
+checkout is a separate working copy: a change here is not live until the
+file is copied to the share (and reloaded). As of 2026-12-18 the two can
+differ, e.g. `lovelace: mode: storage` exists only on the host - copy
+single files, never the whole `configuration.yaml` blindly.
 
-Two consequences:
+Consequences for the files on the share:
 
 - **A syntax error is live immediately** in the sense that the next reload
   or restart picks it up. Validate before reloading, not after.

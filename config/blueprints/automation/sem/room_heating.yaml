@@ -1,0 +1,297 @@
+# =====================================================================
+# Room heating: one automation instance per room.
+#
+# Stateless by design: every trigger recomputes the target from the
+# current state of the inputs. Nothing is snapshotted or restored, so a
+# missed event, a HA restart or a manual change at the TRV can never leave
+# a stale value behind - the next trigger simply sets what is valid now.
+#
+# Priority:
+#   1. window open                 -> hvac_mode off
+#   2. first matching rule         -> setpoint from that rule's schedule
+#   3. no rule matches             -> base temperature
+#
+# Rules (input "rules", YAML list, evaluated top to bottom):
+#
+#   - name: boost                         # optional, documentation only
+#     when: [timer.living_room_boost]     # all must be "on"/"active"
+#     unless: [input_boolean.x]           # none may be "on"/"active"
+#     schedule: {"00:00": 24}             # "HH:MM": temperature
+#
+# A rule without when/unless always matches (use it as the last rule).
+# Schedule lookup: the entry with the latest time <= now applies. Before
+# the first entry of the day, the last entry applies (it carries over from
+# the previous evening), so {"09:00": 23, "20:00": 20} means 20 °C from
+# 20:00 until 09:00. Quote the times: YAML reads an unquoted 05:30 as the
+# base-60 integer 330 (handled anyway, but quoting is clearer).
+#
+# Every entity used in when/unless must also be listed in "Watched
+# entities", otherwise a change of it only takes effect at the next
+# schedule point.
+#
+# Failure handling:
+#   - TRVs that are unavailable/unknown are skipped. When all TRVs of the
+#     area are reachable again, the automation re-runs and catches up.
+#   - A window sensor that is unavailable/unknown counts as closed: if in
+#     doubt, the room is heated rather than left cold.
+#   - A when-entity that is unavailable does not match, an unless-entity
+#     that is unavailable does not block.
+#   - Each TRV is set independently (continue_on_error), so one failing
+#     TRV does not block the others in the room.
+#
+# Manual changes at the TRV are kept until the next trigger of this
+# automation (schedule point, window, watched entity, restart, daily
+# re-apply).
+#
+# The tado app schedule cannot be switched off; a Matter setpoint only
+# holds until the next tado block. Flatten the tado schedule of a room to
+# one block per day - the daily re-apply trigger then overrides the
+# midnight reset.
+#
+# The tado X TRVs also run their own temperature-drop based open-window
+# detection and switch themselves to "off" for 15 min. This automation
+# does not react to that; it only acts on its own triggers.
+#
+# Instances: config/automations/heating_rooms.yaml
+# =====================================================================
+blueprint:
+  name: Room heating
+  description: >
+    Sets the TRVs of one area from an ordered list of rules with daily
+    schedules; heating off while a window is open. Stateless: every trigger
+    recomputes the target.
+  domain: automation
+  input:
+    room:
+      name: Room
+      icon: mdi:radiator
+      input:
+        heating_area:
+          name: Area
+          description: All climate entities of this area are controlled.
+          selector:
+            area: {}
+        base_temperature:
+          name: Base temperature
+          description: Target when no rule matches.
+          default: 19
+          selector:
+            number:
+              min: 5
+              max: 30
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+
+    window:
+      name: Window
+      icon: mdi:window-open-variant
+      collapsed: true
+      input:
+        window_sensor:
+          name: Window sensor(s)
+          description: >
+            Usually the aggregated binary_sensor.<area>_window_open from
+            templates/windows.yaml. Leave empty for rooms without contacts.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: binary_sensor
+        window_open_delay:
+          name: Window open delay
+          description: The window must be open this long before heating stops.
+          default:
+            seconds: 30
+          selector:
+            duration: {}
+
+    schedule:
+      name: Rules
+      icon: mdi:calendar-clock
+      input:
+        rules:
+          name: Rules
+          description: >
+            Ordered list; the first rule whose when/unless conditions hold
+            supplies the schedule. See the header of the blueprint file.
+          default: []
+          selector:
+            object: {}
+        watched_entities:
+          name: Watched entities
+          description: >
+            Every entity used in when/unless. A state change of any of them
+            re-evaluates the room immediately.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        resync_time:
+          name: Daily re-apply time
+          description: >
+            The tado app schedule cannot be disabled: a setpoint written via
+            Matter only holds until the next tado schedule block. With the
+            tado schedule flattened to one block per day, the TRV falls back
+            to the tado value at midnight; re-applying shortly afterwards
+            puts the computed target back.
+          default: "00:01:00"
+          selector:
+            time: {}
+
+mode: restart
+max_exceeded: silent
+
+trigger_variables:
+  t_area: !input heating_area
+  t_rules: !input rules
+
+triggers:
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+  - trigger: time
+    at: !input resync_time
+    id: resync
+  # Fires in the minute of any schedule point of any rule. now() makes the
+  # template re-render every minute; it fires on the false -> true edge.
+  - trigger: template
+    value_template: >-
+      {%- set ns = namespace(times=[]) -%}
+      {%- for r in t_rules -%}
+        {%- for k in (r.get('schedule') or {}).keys() -%}
+          {%- set ns.times = ns.times + [
+                ('%02d:%02d' % (k // 60, k % 60)) if k is number
+                else (k | string)[:5]] -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ now().strftime('%H:%M') in ns.times }}
+    id: schedule_point
+  # to: null -> real state changes only, attribute updates are ignored.
+  - trigger: state
+    entity_id: !input watched_entities
+    to: null
+    id: watched
+  - trigger: state
+    entity_id: !input window_sensor
+    to: "on"
+    for: !input window_open_delay
+    id: window_open
+  # Closed, or the sensor became unavailable (which counts as closed).
+  - trigger: state
+    entity_id: !input window_sensor
+    from: "on"
+    id: window_closed
+  # Fires when the last unreachable TRV of the area is back.
+  - trigger: template
+    value_template: >
+      {{ area_entities(t_area)
+         | select('match', 'climate\.')
+         | select('is_state', ['unavailable', 'unknown'])
+         | list | count == 0 }}
+    id: trv_available
+
+variables:
+  area: !input heating_area
+  windows: !input window_sensor
+  base_temperature: !input base_temperature
+  rules: !input rules
+
+  trvs: >
+    {{ area_entities(area)
+       | select('match', 'climate\.')
+       | reject('is_state', ['unavailable', 'unknown'])
+       | list }}
+  window_open: >
+    {{ windows | select('is_state', 'on') | list | count > 0 }}
+  # Index of the first matching rule, -1 if none.
+  # HA parses rendered variables with literal_eval: only True/False/numbers
+  # become native types. Never emit a bare lower-case "false" - it would
+  # stay a (truthy!) string.
+  active_rule: >-
+    {%- set ns = namespace(idx=-1) -%}
+    {%- for r in rules -%}
+      {%- set w = r.get('when') or [] -%}
+      {%- set u = r.get('unless') or [] -%}
+      {%- set w = [w] if w is string else w -%}
+      {%- set u = [u] if u is string else u -%}
+      {%- if ns.idx == -1
+            and w | reject('is_state', ['on', 'active']) | list | count == 0
+            and u | select('is_state', ['on', 'active']) | list | count == 0 -%}
+        {%- set ns.idx = loop.index0 -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {{ ns.idx }}
+  target_temperature: >-
+    {%- if active_rule == -1 -%}
+      {{ base_temperature | float }}
+    {%- else -%}
+      {%- set ns = namespace(entries=[]) -%}
+      {%- for k, v in (rules[active_rule].get('schedule') or {}).items() -%}
+        {%- set at = ('%02d:%02d' % (k // 60, k % 60)) if k is number
+                     else (k | string)[:5] -%}
+        {%- set ns.entries = ns.entries + [{'at': at, 'temp': v | float}] -%}
+      {%- endfor -%}
+      {%- set entries = ns.entries | sort(attribute='at') -%}
+      {%- if entries | count == 0 -%}
+        {{ base_temperature | float }}
+      {%- else -%}
+        {%- set n = now().strftime('%H:%M') -%}
+        {%- set past = entries | selectattr('at', 'le', n) | list -%}
+        {{ (past | last if past else entries | last).temp }}
+      {%- endif -%}
+    {%- endif -%}
+
+conditions:
+  - condition: template
+    value_template: "{{ trvs | count > 0 }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ window_open }}"
+    then:
+      - repeat:
+          for_each: "{{ trvs | reject('is_state', 'off') | list }}"
+          sequence:
+            - action: climate.set_hvac_mode
+              continue_on_error: true
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                hvac_mode: "off"
+    else:
+      - repeat:
+          for_each: "{{ trvs }}"
+          sequence:
+            # Clamp to what the TRV accepts (tado X via Matter: 5-30 °C).
+            - variables:
+                setpoint: >
+                  {{ [[target_temperature | float,
+                       state_attr(repeat.item, 'min_temp') | float(5)] | max,
+                      state_attr(repeat.item, 'max_temp') | float(30)] | min }}
+            - if:
+                - condition: template
+                  value_template: "{{ not is_state(repeat.item, 'heat') }}"
+              then:
+                - action: climate.set_hvac_mode
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    hvac_mode: heat
+            # Skip the write if the TRV already has the target: keeps Matter
+            # traffic and TRV battery usage down on frequent triggers.
+            - if:
+                - condition: template
+                  value_template: >
+                    {{ state_attr(repeat.item, 'temperature') | float(-1)
+                       != setpoint | float }}
+              then:
+                - action: climate.set_temperature
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    temperature: "{{ setpoint }}"

@@ -62,6 +62,26 @@ input_boolean:
   trigger_forecast_update:
     name: Trigger Forecast Update
     icon: mdi:update
+  # Room heating (blueprints/automation/sem/room_heating.yaml).
+  # Reload without restart: Developer Tools -> YAML -> Input booleans.
+  anna_present:
+    name: "Anna ist da"
+    icon: mdi:account-heart
+  lea_present:
+    name: "Lea ist da"
+    icon: mdi:account-heart
+  heating_vacation:
+    name: "Urlaub (Heizplan aus)"
+    icon: mdi:beach
+
+# Living room heating boost: 24 °C while active (rule "boost" in
+# automations/heating_rooms.yaml). Reload: Developer Tools -> YAML -> Timers.
+timer:
+  living_room_boost:
+    name: "Wohnzimmer 24 °C (1 h)"
+    icon: mdi:fire
+    duration: "01:00:00"
+    restore: true
 
 # Consumption history for the ePaper bar charts, as ";"-separated integers
 # (oldest...newest, 14 values). Water in litres, power in Wh - see
@@ -117,14 +137,18 @@ input_number:
 # Consumption meters (source: AI-on-the-Edge water meter, Shelly 3EM)
 utility_meter:
   water_daily:
+    unique_id: water_daily
     source: sensor.watermeter_value
     cycle: daily
   solar_daily:
+    unique_id: solar_daily
     source: sensor.anker_solix_solar_energy_total
     cycle: daily
   water_monthly:
+    unique_id: water_monthly
     source: sensor.watermeter_value
     cycle: monthly
   power_main_daily:
+    unique_id: power_main_daily
     source: sensor.power_main_energy
     cycle: daily

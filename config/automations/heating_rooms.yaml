@@ -1,0 +1,153 @@
+# =====================================================================
+# Room heating instances (blueprint: blueprints/automation/sem/room_heating.yaml)
+#
+# One instance per room with TRVs. Source of the schedules:
+# raumtemperatur.xlsx (2026-12-18). Times there marked 00:01 are written
+# as "00:00" (start of day); the 00:01 re-apply after the tado midnight
+# reset is a separate blueprint trigger.
+#
+# Workday rules carry "unless: heating_vacation", so the vacation switch
+# makes a workday behave like a weekend day.
+#
+# The tado app schedule of every room must be flattened to one block per
+# day (19 °C). Deploy checklist: docs/projects/room-heating.md
+#
+# Adding a room / scenario: copy a block, set id, alias and area, write
+# the rules, and list every when/unless entity in watched_entities.
+# =====================================================================
+
+# Bad EG (area toilet): always 19 °C.
+- id: room_heating_toilet
+  alias: "Room heating: toilet"
+  description: Always 19 °C; heating off while the window is open.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: toilet
+      base_temperature: 19
+      window_sensor:
+        - binary_sensor.toilet_window_open
+      rules:
+        - schedule: {"00:00": 19}
+
+# Bad OG (area bathroom): workday 07:00-10:30, weekend 09:00-12:00 24 °C.
+- id: room_heating_bathroom
+  alias: "Room heating: bathroom"
+  description: >
+    24 °C on workdays 07:00-10:30 and on weekends/holidays 09:00-12:00,
+    19 °C otherwise; heating off while the window is open.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: bathroom
+      base_temperature: 19
+      window_sensor:
+        - binary_sensor.bathroom_window_open
+      rules:
+        - name: workday
+          when: [binary_sensor.workday_sensor_de_he]
+          unless: [input_boolean.heating_vacation]
+          schedule: {"07:00": 24, "10:30": 19}
+        - name: weekend
+          schedule: {"09:00": 24, "12:00": 19}
+      watched_entities:
+        - binary_sensor.workday_sensor_de_he
+        - input_boolean.heating_vacation
+
+# Schlafzimmer / office (area bedroom): workday 08:00-17:00 24 °C.
+- id: room_heating_bedroom
+  alias: "Room heating: bedroom (office)"
+  description: >
+    24 °C on workdays 08:00-17:00, 19 °C otherwise; heating off while the
+    window is open.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: bedroom
+      base_temperature: 19
+      window_sensor:
+        - binary_sensor.bedroom_window_open
+      rules:
+        - name: workday
+          when: [binary_sensor.workday_sensor_de_he]
+          unless: [input_boolean.heating_vacation]
+          schedule: {"08:00": 24, "17:00": 19}
+        - name: weekend
+          schedule: {"00:00": 19}
+      watched_entities:
+        - binary_sensor.workday_sensor_de_he
+        - input_boolean.heating_vacation
+
+# Wohnzimmer (area living_room): boost button 24 °C for 1 h; workday
+# 05:30-22:00 24 °C; weekend 09:00-24:00 24 °C.
+- id: room_heating_living_room
+  alias: "Room heating: living_room"
+  description: >
+    24 °C while the boost timer runs; workdays 05:30-22:00 24 °C;
+    weekends/holidays 09:00-24:00 24 °C; 19 °C otherwise.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: living_room
+      base_temperature: 19
+      window_sensor:
+        - binary_sensor.living_room_window_open
+      rules:
+        - name: boost
+          when: [timer.living_room_boost]
+          schedule: {"00:00": 24}
+        - name: workday
+          when: [binary_sensor.workday_sensor_de_he]
+          unless: [input_boolean.heating_vacation]
+          schedule: {"05:30": 24, "22:00": 19}
+        - name: weekend
+          schedule: {"00:00": 19, "09:00": 24}
+      watched_entities:
+        - timer.living_room_boost
+        - binary_sensor.workday_sensor_de_he
+        - input_boolean.heating_vacation
+
+# Anna (area anna_room): 24 °C while Anna is here, 20 °C otherwise.
+- id: room_heating_anna_room
+  alias: "Room heating: anna_room"
+  description: >
+    24 °C while input_boolean.anna_present is on, 20 °C otherwise;
+    heating off while a window is open.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: anna_room
+      base_temperature: 20
+      window_sensor:
+        - binary_sensor.anna_room_window_open
+      rules:
+        - name: present
+          when: [input_boolean.anna_present]
+          schedule: {"00:00": 24}
+        - name: away
+          schedule: {"00:00": 20}
+      watched_entities:
+        - input_boolean.anna_present
+
+# Lea (area lea_room): while Lea is here 09:00-20:00 23 °C, 20 °C
+# otherwise; 19 °C while she is away.
+- id: room_heating_lea_room
+  alias: "Room heating: lea_room"
+  description: >
+    While input_boolean.lea_present is on: 23 °C 09:00-20:00, 20 °C
+    otherwise. 19 °C while she is away. Heating off while the window is open.
+  use_blueprint:
+    path: sem/room_heating.yaml
+    input:
+      heating_area: lea_room
+      base_temperature: 19
+      window_sensor:
+        - binary_sensor.lea_room_window_open
+      rules:
+        - name: present
+          when: [input_boolean.lea_present]
+          schedule: {"09:00": 23, "20:00": 20}
+        - name: away
+          schedule: {"00:00": 19}
+      watched_entities:
+        - input_boolean.lea_present

@@ -97,10 +97,11 @@ What follows from this:
 
 The cost is two sources of truth. A schedule in the tado app and an
 automation in Home Assistant can disagree, and the last writer wins. The
-window automations in
-[`heating.yaml`](../config/automations/heating.yaml) are written to
-tolerate that: they save and restore state rather than asserting a fixed
-setpoint.
+tado schedule cannot be switched off, so it is flattened to one block per
+day and the room heating automations
+([`heating_rooms.yaml`](../config/automations/heating_rooms.yaml)) assert
+their target at every schedule point and right after midnight. See
+[projects/room-heating.md](projects/room-heating.md).
 
 ## Naming as an interface
 

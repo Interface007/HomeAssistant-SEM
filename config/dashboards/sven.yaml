@@ -15,6 +15,35 @@ views:
         hold_action:
           action: more-info
 
+      # Room heating: presence switches and living room boost
+      # (automations/heating_rooms.yaml).
+      - type: entities
+        title: Heizung
+        show_header_toggle: false
+        entities:
+          - entity: input_boolean.anna_present
+            name: Anna ist da
+          - entity: input_boolean.lea_present
+            name: Lea ist da
+          - entity: input_boolean.heating_vacation
+            name: Urlaub (Arbeitstage wie Wochenende)
+          - type: button
+            name: Wohnzimmer 24 °C für 1 Stunde
+            icon: mdi:fire
+            action_name: Start
+            tap_action:
+              action: perform-action
+              perform_action: timer.start
+              target:
+                entity_id: timer.living_room_boost
+          - entity: timer.living_room_boost
+            name: Boost-Restzeit (tippen = abbrechen)
+            tap_action:
+              action: perform-action
+              perform_action: timer.cancel
+              target:
+                entity_id: timer.living_room_boost
+
       - type: entities
         title: Offene Fenster
         show_header_toggle: false
@@ -61,6 +90,14 @@ views:
             name: Anna
           - entity: binary_sensor.laundry_room_mold_risk
             name: Waschraum
+          - entity: binary_sensor.kitchen_mold_risk
+            name: Küche
+          - entity: binary_sensor.toilet_mold_risk
+            name: Gäste-WC
+          - entity: binary_sensor.boiler_room_mold_risk
+            name: Heizungskeller
+          - entity: binary_sensor.staircase_basement_mold_risk
+            name: Treppe Keller
 
       - type: tile
         entity: sensor.anker_solarbank_01_solar_power

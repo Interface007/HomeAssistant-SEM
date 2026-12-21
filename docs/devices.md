@@ -24,9 +24,10 @@ For what to buy and where, see
 
 Two things about the tado valves.
 
-**No native window-open detection** over Matter. The TRV-off-on-window
-automations in [`heating.yaml`](../config/automations/heating.yaml) exist
-because of it.
+**No window-open entity** over Matter. The valves do detect a temperature
+drop on their own (15 min `off`), but contact-based window handling lives
+in the room heating automations
+([`heating_rooms.yaml`](../config/automations/heating_rooms.yaml)).
 
 **The bridge is not redundant hardware.** Home Assistant talks to the
 valves over Matter; the bridge keeps the tado app and cloud working in

@@ -5,7 +5,7 @@
 #
 #   1. water_leak_alert          - immediate, repeats while wet
 #   2. battery_low_weekly_digest - Sunday summary for safety-relevant sensors
-#   3. window_open_too_long      - heating season only, pairs with heating.yaml
+#   3. window_open_too_long      - heating season only, pairs with heating_rooms.yaml
 # =====================================================================
 
 # --------------------------------------------------------------------
@@ -137,7 +137,7 @@
 
 # --------------------------------------------------------------------
 # 3. Window left open during the heating season.
-# Companion to automations/heating.yaml: that one switches the TRVs off
+# Companion to automations/heating_rooms.yaml: that one switches the TRVs off
 # while a room is aired, so nobody notices a forgotten window until the
 # room is cold. Only nags when it is actually cold outside.
 # Triggers on the aggregated per-room sensors from templates/windows.yaml.

@@ -42,15 +42,11 @@ Feeds an OpenEPaperLink tag with outdoor and living room climate values.
 Failsafe that switches the door opener off again — a relay left energised
 is both a security and a hardware problem.
 
-### [`heating.yaml`](../config/automations/heating.yaml)
-Turns off all TRVs in a room once one of its windows has been open long
-enough, and restores the saved state when it closes.
-
-This exists because the tado°X valves run over Matter and therefore have no
-native window-open detection. The room-to-window mapping is resolved
-dynamically from the area registry via
-[`windows.yaml`](../config/templates/windows.yaml) — adding a window to an
-area is enough, no automation change needed.
+### [`heating_rooms.yaml`](../config/automations/heating_rooms.yaml)
+One instance of the stateless room heating blueprint per TRV room: window
+open switches the TRVs off, otherwise an ordered list of rules (presence,
+workday, boost timer) with daily schedules sets the target. See
+[projects/room-heating.md](projects/room-heating.md).
 
 ### [`lights.yaml`](../config/automations/lights.yaml)
 Aqara Opple button actions. Enforcing `power_on_behavior` on the IKEA

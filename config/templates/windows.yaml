@@ -3,7 +3,7 @@
 #
 # Each sensor is "on" as soon as ANY window contact in that area is open,
 # and only "off" once every window in the room is closed again. This is
-# what the TRV automations (automations/heating.yaml) trigger on, so rooms
+# what the TRV automations (automations/heating_rooms.yaml) trigger on, so rooms
 # with several windows (e.g. anna_room) are handled correctly without any
 # extra logic there.
 #

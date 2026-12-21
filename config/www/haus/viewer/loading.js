@@ -13,7 +13,9 @@ import {
   hiddenTypes, hiddenElements, meta, model, outsideStoreys, PALETTE, push, setBbox,
   setMeta, setModel,
 } from "haus/state.js";
-import { camera, clipPlane, controls, dropEl, fit, scene } from "haus/scene.js";
+import {
+  BEHIND_TYPES, DEPTH_BEHIND, camera, clipPlane, controls, dropEl, fit, scene,
+} from "haus/scene.js";
 import { clipInput, setupClip } from "haus/section.js";
 import { applyVisibility, renderLists } from "haus/filter.js";
 import { labelRooms, labelWalls } from "haus/labels.js";
@@ -22,6 +24,7 @@ import { leave, walkStoreySel } from "haus/walk.js";
 import { prepare } from "haus/appearance.js";
 import { refreshMeasurements } from "haus/measurements.js";
 import { mitRaster, refreshRaster } from "haus/raster.js";
+import { refreshLeitungen } from "haus/leitungen.js";
 import { refreshHud } from "haus/hud.js";
 import { resetWlan } from "haus/wlan.js";
 import { resetFunk } from "haus/funk.js";
@@ -190,7 +193,16 @@ export function install(root, label, state = snapshotViewState()) {
     const type = m?.typ ?? "_default";
     // Draw glazed components transparent - windows anyway, doors only if their
     // material is glass (the terrace door for instance).
-    const glazed = type === "IfcWindow" || /glas/i.test(m?.material ?? "");
+    // A window built from profile, sash and glass (build_ifc.py,
+    // _fenster_rep) arrives as several meshes with IFC surface styles: the
+    // glass one blended, frame and handle opaque. Only the glass is glazed;
+    // frame and handle keep their own colour.
+    const styled = /^IfcSurfaceStyleShading/.test(o.material?.name ?? "");
+    const profil = styled && !o.userData.installed && !o.material.transparent
+      && (type === "IfcWindow" || /glas/i.test(m?.material ?? ""));
+    if (profil) o.userData.fensterProfil = true;
+    const glazed = !o.userData.fensterProfil
+      && (type === "IfcWindow" || /glas/i.test(m?.material ?? ""));
     // Group = switching group in the component list. The default is the IFC
     // class, ceilings are named individually by the converter (base slab,
     // ceiling above ...).
@@ -206,7 +218,13 @@ export function install(root, label, state = snapshotViewState()) {
     // Normalen je Flaeche, ein Rundprofil wirkte so facettiert. Unter 50 Grad
     // wird geglaettet (Mantel ab 8 Ecken = 45 Grad), Stirnflaechen und
     // eckige Kanaele (90 Grad) behalten ihre Kante.
-    if (SMOOTH_TYPES.has(type) && o.geometry) {
+    // install() runs again on the same model when metadata is dropped in
+    // later; the original glTF colour and the smoothing belong to the first
+    // pass only (QC V12) - afterwards o.material is our Lambert material.
+    const first = !o.userData.installed;
+    o.userData.installed = true;
+    if (first) o.userData.origColor = o.material?.color?.clone() ?? null;
+    if (first && SMOOTH_TYPES.has(type) && o.geometry) {
       o.geometry = toCreasedNormals(o.geometry, THREE.MathUtils.degToRad(50));
     }
     o.userData.gid = gid;
@@ -218,13 +236,13 @@ export function install(root, label, state = snapshotViewState()) {
     // Allgemein: jedes Pset mit `Eigenfarben: true` (Fotoeinrichtung,
     // Thermostat, Sockelleiste).
     const eigen = Object.values(m?.psets ?? {}).some((p) => p?.Eigenfarben === true);
-    if ((m?.psets?.Pset_Schreibtisch || m?.psets?.Pset_Verteiler || eigen)
-        && o.material?.color) {
+    if ((m?.psets?.Pset_Schreibtisch || m?.psets?.Pset_Verteiler || eigen
+         || o.userData.fensterProfil) && o.userData.origColor) {
       // Die RGB-Werte im IFC sind als Bildschirmfarben (sRGB) gemeint. Der
       // Export schreibt sie unveraendert als baseColorFactor, den glTF als
       // linear liest - ohne Umdeutung kaemen sie deutlich heller an
       // (#7c7b76 -> #b9b9b5).
-      const c = o.material.color;
+      const c = o.userData.origColor;
       o.userData.surfaceColor = new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace);
     }
     o.material = mitRaster(new THREE.MeshLambertMaterial({
@@ -233,6 +251,8 @@ export function install(root, label, state = snapshotViewState()) {
       transparent: glazed,
       opacity: glazed ? 0.45 : 1,
       side: THREE.DoubleSide,
+      // Rafters inside the roof: see DEPTH_BEHIND in scene.js.
+      ...(BEHIND_TYPES.has(type) ? DEPTH_BEHIND : {}),
     }));
     // Legend always in the type color, otherwise a glass door dyes the whole
     // "Door" group blue.
@@ -274,6 +294,7 @@ export function install(root, label, state = snapshotViewState()) {
   setupClip(state.clip);
   refreshMeasurements();
   refreshRaster();
+  refreshLeitungen();
   renderLists(state.walkStorey);
   applyVisibility();
   refreshHud();

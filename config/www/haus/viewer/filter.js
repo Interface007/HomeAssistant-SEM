@@ -1,6 +1,6 @@
 import {byStorey, hiddenElements, hiddenStoreys, hiddenTypes, model, meta, outsideStoreys, roomLabels, wallLabels, deviceLabels} from 'haus/state.js';
 import {walkStoreySel} from 'haus/walk.js';
-import {buildTree, checkboxState, displayStorey, isMeasured} from 'haus/tree.js';
+import {buildTree, checkboxState, displayStorey, isMeasured, isPlanned} from 'haus/tree.js';
 import {setWlanStoreys} from 'haus/wlan.js';
 import {setFunkStoreys} from 'haus/funk.js';
 let elements = new Map();
@@ -9,6 +9,17 @@ const expanded = new Set(['Modell','Modell/Matzen','Modell/Matzen/Erdgeschoss'])
 // WLAN measuring points: those with a reading start hidden, they are done.
 let pointsInitialised = false;
 const POINT_SWITCHES = [['pointsOpen', false], ['pointsMeasured', true]];
+// Planned parts (Pset_Planung.Geplant) start hidden; the switch "plannedShow"
+// is their only way in - the tree buttons below leave them as they are.
+let plannedInitialised = false;
+function plannedKeys() {
+  return [...elements.values()].filter(e => isPlanned(e.meta)).map(e => e.key);
+}
+function keepPlanned(change) {
+  const hidden = plannedKeys().filter(k => hiddenElements.has(k));
+  change();
+  for (const k of hidden) hiddenElements.add(k);
+}
 function pointKeys(measured) {
   return [...elements.values()].filter(e => e.meta?.psets?.Pset_Messpunkt && isMeasured(e.meta) === measured).map(e => e.key);
 }
@@ -25,6 +36,7 @@ export function renderLists(selectedStorey = '') {
   }
   hiddenStoreys.clear(); hiddenTypes.clear();
   if (!pointsInitialised) { for (const k of pointKeys(true)) hiddenElements.add(k); pointsInitialised = true; }
+  if (!plannedInitialised) { for (const k of plannedKeys()) hiddenElements.add(k); plannedInitialised = true; }
   controls.length = 0;
   document.getElementById('types').replaceChildren(renderNode(buildTree([...elements.values()])));
   walkStoreySel.replaceChildren();
@@ -59,12 +71,16 @@ function renderNode(node) {
 }
 function syncChecks(){
   for(const {cb,node} of controls){const s=checkboxState(node.keys,hiddenElements);cb.checked=s.checked;cb.indeterminate=s.mixed;}
+  const planned=document.getElementById('plannedShow');
+  if(planned){const keys=plannedKeys();const s=checkboxState(keys,hiddenElements);planned.checked=s.checked;planned.indeterminate=s.mixed;planned.disabled=keys.length===0;}
   for(const [id,measured] of POINT_SWITCHES){const cb=document.getElementById(id);if(!cb)continue;const keys=pointKeys(measured);const s=checkboxState(keys,hiddenElements);cb.checked=s.checked;cb.indeterminate=s.mixed;cb.disabled=keys.length===0;}
 }
 for(const [id,measured] of POINT_SWITCHES){
   const cb=document.getElementById(id);
   if(cb)cb.onchange=()=>{for(const k of pointKeys(measured)){if(cb.checked)hiddenElements.delete(k);else hiddenElements.add(k);}applyVisibility();};
 }
+{const cb=document.getElementById('plannedShow');
+  if(cb)cb.onchange=()=>{for(const k of plannedKeys()){if(cb.checked)hiddenElements.delete(k);else hiddenElements.add(k);}applyVisibility();};}
 export function applyVisibility(){
   if(!model)return;
   const visibleStoreys=new Set();
@@ -76,6 +92,6 @@ export function applyVisibility(){
 }
 // Neon storey view: everything above the given storey goes, the tree shows it.
 const STOREY_RANK={Kellergeschoss:0,Erdgeschoss:1,Dachgeschoss:2};
-export function showUpTo(storey){hiddenElements.clear();if(storey)for(const e of elements.values())if((STOREY_RANK[displayStorey(e.meta)]??0)>STOREY_RANK[storey])hiddenElements.add(e.key);applyVisibility();}
-document.getElementById('showAll').onclick=()=>{hiddenElements.clear();applyVisibility();};
-document.getElementById('showEG').onclick=()=>{hiddenElements.clear();for(const e of elements.values())if(displayStorey(e.meta)==='Dachgeschoss')hiddenElements.add(e.key);applyVisibility();document.getElementById('top').click();};
+export function showUpTo(storey){keepPlanned(()=>{hiddenElements.clear();if(storey)for(const e of elements.values())if((STOREY_RANK[displayStorey(e.meta)]??0)>STOREY_RANK[storey])hiddenElements.add(e.key);});applyVisibility();}
+document.getElementById('showAll').onclick=()=>{keepPlanned(()=>hiddenElements.clear());applyVisibility();};
+document.getElementById('showEG').onclick=()=>{keepPlanned(()=>hiddenElements.clear());for(const e of elements.values())if(displayStorey(e.meta)==='Dachgeschoss')hiddenElements.add(e.key);applyVisibility();document.getElementById('top').click();};

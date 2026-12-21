@@ -22,7 +22,7 @@
  *   tour.js       guided tour through the features, with captions
  */
 import * as THREE from "three";
-import { model, setMeta } from "haus/state.js";
+import { meta, model, setMeta } from "haus/state.js";
 import {
   camera, controls, dropEl, invalidate, main, renderer, resize, scene, takeFrame,
 } from "haus/scene.js";
@@ -31,6 +31,7 @@ import {
 } from "haus/loading.js";
 import { keys, walk, walking } from "haus/walk.js";
 import { adaptResolution, draw, resolution } from "haus/appearance.js";
+import { schichten } from "haus/leitungen.js";
 import { placeHud, startHud, updateHud } from "haus/hud.js";
 import { fadeLabels } from "haus/labels.js";
 import "haus/selection.js";
@@ -48,7 +49,22 @@ addEventListener("drop", async (e) => {
   dropEl.classList.remove("armed");
   const files = [...e.dataTransfer.files];
   const json = files.find((f) => f.name.endsWith(".json"));
-  if (json) setMeta(JSON.parse(await json.text()));
+  if (json) {
+    // A broken file says so instead of failing silently, and the metadata
+    // of the further models (Schulze) stays - it is not in haus.meta.json
+    // (QC V13).
+    let parsed;
+    try {
+      parsed = JSON.parse(await json.text());
+    } catch (err) {
+      document.getElementById("source").textContent =
+        `${json.name}: kein gültiges JSON (${err.message})`;
+      return;
+    }
+    const extras = Object.fromEntries(Object.entries(meta)
+      .filter(([, e]) => e?.gebaeude_geschoss));
+    setMeta({ ...extras, ...parsed });
+  }
   const glb = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
   if (glb) {
     const url = URL.createObjectURL(glb);
@@ -122,6 +138,8 @@ renderer.setAnimationLoop(() => {
     fadeLabels(camera);
     placeHud();
   }
+  // Tiefe und Schein fuer "Leitungen durch den Putz" (nur wenn eingeschaltet).
+  schichten();
   draw();
 });
 

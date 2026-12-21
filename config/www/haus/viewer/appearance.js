@@ -33,7 +33,7 @@ import { mitRaster } from "haus/raster.js";
 import { bodenMaterial, daemmMaterial, istBoden, istDaemmplatte, istPflaster, istWandfliese, wandfliesenMaterial } from "haus/belag.js";
 import { drawNeon, ensureNeon, resetNeon, showNeonStage } from "haus/neon.js";
 import {
-  camera, clipPlane, main, planLights, renderer, scene,
+  BEHIND_TYPES, camera, clipPlane, main, planLights, pushBack, renderer, scene,
 } from "haus/scene.js";
 
 export let realistic = false;
@@ -75,9 +75,20 @@ const SURFACE = {
   // ground stays visible. Same saturation and lightness as the red it
   // replaced (0xd62828, the red hatching of the Aufteilungsplan), hue 0 -> 120.
   lotShare:  { color: 0x28d628, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false },
+  // The neighbours' share (Nr. 21, material "Teilflaeche Nachbar"): same hue,
+  // lighter, so both parts read as lot but the own one stands out.
+  lotShareNeighbour: { color: 0x9cf09c, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false },
   // Obstacles on the lot (grundstueck.hindernisse): hedge dark green (cherry
   // laurel, photo 20261128_garten_west_hecke), net a dark veil.
   hedge:     { color: 0x2f4a2a, roughness: 0.95 },
+  // Cat climbing frame north of the house (photos 2026-12-01): grey
+  // weathered boards, teal artificial turf, a light wicker basket, a dark
+  // dead branch, an orange-painted steel bar.
+  weathered: { color: 0x7a6e60, roughness: 0.9 },
+  turf:      { color: 0x1f7f72, roughness: 1.0 },
+  wicker:    { color: 0xc9c3b2, roughness: 0.9 },
+  deadwood:  { color: 0x4e4339, roughness: 0.95 },
+  steelOrange: { color: 0xc0583c, roughness: 0.5, metalness: 0.3 },
   // Paths and outdoor steps (grundstueck.wege), colours from the photos of
   // 2026-11-29: anthracite block steps, light paving, red-brown slabs.
   pavingDark:  { color: 0x55575a, roughness: 0.9 },
@@ -107,7 +118,9 @@ function surfaceOf(m) {
   if (m?.psets?.Pset_Messpunkt) return "marker";
   // A sensor that only knows its room stays red in every view until measured.
   if (m?.psets?.Pset_Sensorlage?.Eingemessen === false) return "unplaced";
-  if (m?.psets?.Pset_Grundstueck?.Art === "Teilflaechen") return "lotShare";
+  if (m?.psets?.Pset_Grundstueck?.Art === "Teilflaechen") {
+    return /Nachbar/i.test(mat) ? "lotShareNeighbour" : "lotShare";
+  }
   if (m?.psets?.Pset_Grundstueck?.Art === "Wege") {
     return /anthrazit/i.test(mat) ? "pavingDark"
       : /rotbraun/i.test(mat) ? "pavingRed" : /Kies/i.test(mat) ? "gravel" : "pavingLight";
@@ -115,6 +128,11 @@ function surfaceOf(m) {
   if (m?.psets?.Pset_Grundstueck?.Art === "Hindernisse") {
     if (/Bewuchs/i.test(mat)) return "hedge";
     if (/Netz/i.test(mat)) return "net";
+    if (/Kunstrasen/i.test(mat)) return "turf";
+    if (/Korb/i.test(mat)) return "wicker";
+    if (/Totholz/i.test(mat)) return "deadwood";
+    if (/orange/i.test(mat)) return "steelOrange";
+    if (/verwittert/i.test(mat)) return "weathered";
     if (/Holz/i.test(mat)) return "softwood";
     if (/Alu|Stahl|Metall/i.test(mat)) return "metal";
   }
@@ -144,7 +162,7 @@ function surfaceOf(m) {
       return /Fliese|gefliest/i.test(mat) ? "ceramic"
         : /verzinkt/i.test(mat) ? "metal"
         : /GFK/i.test(mat) ? "device"
-        : /tapeziert|Putz/i.test(mat) ? "wall" : "other";
+        : /tapeziert|Putz|Gipskarton/i.test(mat) ? "wall" : "other";
     default: return /Stein/i.test(mat) ? "stone" : "other";
   }
 }
@@ -411,11 +429,13 @@ export function prepare(root, bbox) {
     const m = o.userData.gid ? meta[o.userData.gid] : null;
     o.userData.planMaterial = o.material;
     o.userData.realMaterial = realMaterialFor(o, m);
+    // Rafters inside the roof: see pushBack in scene.js.
+    if (BEHIND_TYPES.has(m?.typ)) o.userData.realMaterial = pushBack(o.userData.realMaterial);
     // The glb gives a lot share or an obstacle (hedge, net, posts) no colour
     // of its own; plan view takes the real one too (a grey slab for a hedge
     // says nothing). Paths too: grey steps on a grey ground hide the route.
     const art = m?.psets?.Pset_Grundstueck?.Art;
-    if (surfaceOf(m) === "lotShare" || art === "Hindernisse" || art === "Wege") {
+    if (/^lotShare/.test(surfaceOf(m)) || art === "Hindernisse" || art === "Wege") {
       o.userData.planMaterial = o.userData.realMaterial;
     }
     const transparent = o.userData.realMaterial.transparent;
@@ -530,12 +550,19 @@ ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.5, thickness: 1,
 ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6,
                       rings: 2, samples: 16 });
 // Labels and glass stay out of the occlusion buffer: a sprite would cast a
-// dark rectangle, and glass would darken the view out of the window.
+// dark rectangle, and glass would darken the view out of the window. So do
+// window profiles (loading.js, `fensterProfil`): a few centimetres of frame
+// between deep reveals came out as grain over their whole face, and the
+// frames looked hollow. Left out, a frame pixel takes the occlusion of what
+// lies behind it - the view outside, hardly any.
 const baseOverride = ao.overrideVisibility.bind(ao);
 ao.overrideVisibility = () => {
   baseOverride();
   scene.traverse((o) => {
-    if (o.isSprite || (o.isMesh && o.material.transparent)) o.visible = false;
+    if (o.isSprite || (o.isMesh && (o.material.transparent
+                                    || o.userData.fensterProfil))) {
+      o.visible = false;
+    }
   });
 };
 // The occlusion is soft shading over a few decimetres, it does not need every

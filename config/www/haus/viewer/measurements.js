@@ -13,8 +13,8 @@
  *     `punkt:`/`hoehe:` direkt ablesen laesst statt ihn zu rechnen.
  */
 import * as THREE from "three";
-import { bbox, byGid, meta, model } from "haus/state.js";
-import { camera, renderer, scene } from "haus/scene.js";
+import { bbox, byGid, esc, meta, model } from "haus/state.js";
+import { camera, firstDrawnHit, renderer, scene } from "haus/scene.js";
 import { formatModell, nachModell } from "haus/raster.js";
 
 const marks = new THREE.Group();
@@ -73,7 +73,7 @@ function bezug(point) {
   const p = nachModell(point);
   const d = p.clone().sub(box.min);
   const name = meta[gid]?.name || gid;
-  return `<div>ab SW-Ecke unten von <b>${name}</b>:`
+  return `<div>ab SW-Ecke unten von <b>${esc(name)}</b>:`
     + ` X +${d.x.toFixed(3)} · Y +${d.y.toFixed(3)} · Z +${d.z.toFixed(3)}</div>`
     + `<div>ueber OK ${box.max.z.toFixed(3)}:`
     + ` ${p.z - box.max.z >= 0 ? "+" : ""}${(p.z - box.max.z).toFixed(3)} m</div>`;
@@ -148,8 +148,7 @@ function treffer(event) {
     -((event.clientY - rect.top) / rect.height) * 2 + 1,
   );
   ray.setFromCamera(cursor, camera);
-  return ray.intersectObject(model, true).find((entry) => entry.object.visible && entry.object.material.visible)
-    ?? null;
+  return firstDrawnHit(ray.intersectObject(model, true));
 }
 
 renderer.domElement.addEventListener("pointerdown", (event) => {
@@ -160,12 +159,20 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
 
 // Der Punkt unter dem Zeiger, laufend: damit laesst sich eine Koordinate
 // ablesen, ohne sie erst als Messpunkt zu setzen.
+// Hoechstens ein Raycast je Bild, nicht je Mausereignis (QC V3).
+let hoverEvent = null;
 renderer.domElement.addEventListener("pointermove", (event) => {
   if (!measureToggle.checked) return;
-  const hit = treffer(event);
-  hoverInfo.textContent = hit
-    ? formatModell(hit.point)
-    : "Zeiger auf eine Fläche halten";
+  if (!hoverEvent) {
+    requestAnimationFrame(() => {
+      const hit = treffer(hoverEvent);
+      hoverEvent = null;
+      hoverInfo.textContent = hit
+        ? formatModell(hit.point)
+        : "Zeiger auf eine Fläche halten";
+    });
+  }
+  hoverEvent = event;
 });
 
 measureToggle.addEventListener("change", (event) => {

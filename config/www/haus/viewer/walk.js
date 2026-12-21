@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import {
-  byStorey, byType, collidables, meta, model, roomLabels, wallLabels,
+  byStorey, byType, collidables, esc, meta, model, roomLabels, wallLabels,
 } from "haus/state.js";
 import { camera, controls, FOV_ORBIT, infoEl, main, renderer } from "haus/scene.js";
 import { applyClip, clipInput } from "haus/section.js";
@@ -24,7 +24,12 @@ let eyeHeight = 1.87 * EYE_FACTOR;
 // stands on the bare slab - in reality 11 cm higher. So the build-up is added
 // on slabs only, not on a floor finish or a stair tread: those are the real
 // walking surface, and the top tread of TR-EG-DG lies flush with the parquet.
+// Per storey (QC V6): EG and DG 0.11 (ffb - hoehe in haus.yaml), KG 0.05
+// (ffb -2.640 - hoehe -2.690). The KG slab top lies below -2.6, every other
+// walkable slab at or above -0.11, so -1.0 separates them.
 const FLOOR_BUILDUP = 0.11;
+const FLOOR_BUILDUP_KG = 0.05;
+const KG_BELOW = -1.0;
 
 const RADIUS = 0.25;          // m, half a shoulder width
 const PROBE_HEIGHTS = [0.55, 1.2];   // m above the feet, plus eye level
@@ -84,6 +89,8 @@ realisticEl.addEventListener("change", () => {
 });
 
 addEventListener("keydown", (e) => {
+  // Typing in a field (measurement, search) must not walk (QC V7).
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName ?? "")) return;
   if (walking && [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
     .includes(e.key)) e.preventDefault();
   if (walking && e.code === "Escape") { leave(); return; }
@@ -223,7 +230,7 @@ export function enter() {
     : [["Begehen", "WASD laufen"], ["", "Pfeile drehen / schieben"],
        ["", "Maus schauen"], ["", "Umschalt rennen"],
        ["", "Doppelklick: Bauteil"], ["", "Esc oder Zurueck oben rechts"]];
-  infoEl.innerHTML = `<div class="title">${name}</div><dl>`
+  infoEl.innerHTML = `<div class="title">${esc(name)}</div><dl>`
     + hint.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") + "</dl>";
   infoEl.classList.add("on");
   // On a phone the panel would cover the picture; it goes after a moment.
@@ -317,8 +324,12 @@ function floorBelow(p, from = feet + STEP_UP, reach = 3.5) {
   ray.far = from - feet + reach;
   const hit = ray.intersectObjects(collidables, false)[0];
   if (!hit) return null;
-  const bare = meta[hit.object.userData.gid]?.typ === "IfcSlab";
-  return hit.point.y + (bare ? FLOOR_BUILDUP : 0);
+  // A slab with its own surface (Pset_Belag, the terrace) is walked on as
+  // it is - it lies at FFB EG already.
+  const m = meta[hit.object.userData.gid];
+  const bare = m?.typ === "IfcSlab" && !m.psets?.Pset_Belag;
+  if (!bare) return hit.point.y;
+  return hit.point.y + (hit.point.y < KG_BELOW ? FLOOR_BUILDUP_KG : FLOOR_BUILDUP);
 }
 
 // A foot is not a point. Narrow joints - the 3 cm `spalt` between the top

@@ -49,3 +49,8 @@ export const push = (map, key, value) => {
   if (!map.has(key)) map.set(key, []);
   map.get(key).push(value);
 };
+
+// Text from metadata and Home Assistant into HTML: names and Pset values can
+// come from a dropped .json, so they are escaped, never trusted (QC V11).
+export const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

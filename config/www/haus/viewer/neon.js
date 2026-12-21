@@ -26,7 +26,9 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { meta } from "haus/state.js";
 import { mitRaster } from "haus/raster.js";
-import { camera, clipPlane, main, renderer, scene } from "haus/scene.js";
+import {
+  BEHIND_TYPES, camera, clipPlane, main, pushBack, renderer, scene,
+} from "haus/scene.js";
 
 // fill: surface color, opacity; edge: line color, power (above 1 it blooms),
 // width in pixels; glow: the surface shines by itself. `layer` is the switch
@@ -401,6 +403,8 @@ export function ensureNeon() {
       o.userData.neonMaterial.depthWrite = false;
     } else {
       o.userData.neonMaterial = fillFor(edgeKey);
+      // Rafters inside the roof: see pushBack in scene.js.
+      if (BEHIND_TYPES.has(m?.typ)) o.userData.neonMaterial = pushBack(o.userData.neonMaterial);
     }
     o.userData.neonLayer = STYLE[edgeKey].layer;
 

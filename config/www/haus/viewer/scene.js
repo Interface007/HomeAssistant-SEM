@@ -39,6 +39,38 @@ export const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
 export const FOV_ORBIT = 45;
 
+// ---------------------------------------------------------------- Depth ties
+// Some components lie inside another body and share a face with it: the
+// rafters sit in the solid roof (haus.yaml: "Die Sparren liegen im
+// Dachkoerper"), and the outer ones end flush with the gable edge of the roof,
+// the Ortgang. Same plane, same depth - the depth buffer decides anew in every
+// frame which of the two is in front, and the roof edges flicker. Drawn a
+// hair further back, the enclosing body wins every such tie; wherever the
+// component is really in front, the offset is far too small to matter.
+export const BEHIND_TYPES = new Set(["IfcBeam"]);
+export const DEPTH_BEHIND = {
+  polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+};
+const pushedBack = new WeakMap();
+
+/** The same material, pushed back in depth. Shared materials stay shared. */
+export function pushBack(material) {
+  if (material.polygonOffset) return material;
+  let copy = pushedBack.get(material);
+  if (!copy) {
+    copy = material.clone();
+    // clone() leaves out the shader hook (raster) and hands back new Plane
+    // objects - the section cut moves the shared clip plane, so keep that.
+    copy.onBeforeCompile = material.onBeforeCompile;
+    copy.customProgramCacheKey = material.customProgramCacheKey;
+    copy.clippingPlanes = material.clippingPlanes;
+    copy.userData = { ...material.userData };
+    Object.assign(copy, DEPTH_BEHIND);
+    pushedBack.set(material, copy);
+  }
+  return copy;
+}
+
 // ---------------------------------------------------------------- Camera
 export function fit() {
   if (!bbox) return;
@@ -96,3 +128,9 @@ export function takeFrame() {
 }
 // Damping, flights and every other camera move report through `change`.
 controls.addEventListener("change", () => invalidate());
+
+// The first hit that is actually drawn: visible, and not cut away by the
+// section plane (raycasting ignores clippingPlanes). Picking and measuring
+// use it, as readings.js already did (QC V10).
+export const firstDrawnHit = (hits) => hits.find((h) => h.object.visible
+  && h.object.material.visible && h.point.y <= clipPlane.constant + 1e-6) ?? null;

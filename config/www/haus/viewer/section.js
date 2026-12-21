@@ -20,8 +20,10 @@ export function applyClip() {
   const y = parseFloat(clipInput.value);
   // Normal (0,-1,0): what stays visible is the range with p.y <= constant
   clipPlane.constant = y;
-  // glTF is Y-up, the building zero level sits at the bbox floor
-  clipLabel.textContent = `OK ${(y - bbox.min.y).toFixed(2)} m`;
+  // glTF is Y-up and not shifted: scene Y = IFC Z, 0 = FFB EG (the "+-0.00"
+  // of the plans). Before, the label counted from the lowest point of the
+  // model (pump sump, -3.29) - 3.29 m off (QC V9).
+  clipLabel.textContent = `OK ${y >= 0 ? "+" : ""}${y.toFixed(2)} m`;
 }
 
 clipInput.addEventListener("input", applyClip);

@@ -47,6 +47,8 @@
       <button id="showEG" type="button">Ins EG blicken</button>
       <button id="showAll" type="button">Alles zeigen</button>
     </div>
+    <label class="row"><input type="checkbox" id="plannedShow">
+      <span>Geplantes zeigen (beim Start aus)</span></label>
     <p class="dim">Geschoss → Gruppe → Bauteil. Decken gehören hier zum darüberliegenden Geschoss.</p>
     <div id="types"></div>
     </details>
@@ -61,6 +63,8 @@
       <button id="reload">Neu laden</button>
       <button id="tourStart" type="button">Tour</button>
     </div>
+    <label class="row"><input type="checkbox" id="leitungenGlow">
+      <span>Leitungen durch den Putz (Strom rot, Wasser blau, Heizung orange, Abwasser grün)</span></label>
     </details>
   </section>
 
@@ -70,12 +74,14 @@
     <div class="berichte">
       <a class="bericht" data-pdf="wp_datenblatt.pdf" href="wp_datenblatt.pdf">Wärmepumpe: Datenblatt für Anbieter</a>
       <div id="wpKennwerte" class="measure-output">Kennwerte werden geladen …</div>
+      <a class="bericht" data-pdf="wp_plaene.pdf" href="wp_plaene.pdf">Wärmepumpe: Lageplan und Grundrisse</a>
       <a class="bericht" data-pdf="daemmung_vorschlaege.pdf" href="daemmung_vorschlaege.pdf">Dämmung: fünf Maßnahmen nach dem Umbau</a>
       <a class="bericht" data-pdf="solar_verschattung.pdf" href="solar_verschattung.pdf">Solarmodule: Verschattung und Standorte</a>
       <a class="bericht" data-pdf="funk_optimierung.pdf" href="funk_optimierung.pdf">Funk: Standorte der Zentralen</a>
     </div>
     <div class="measure-output">PDFs neben dem Viewer. Datenblatt aus
-      werkzeuge/wp_datenblatt.py (auch in bauen.py), Verschattung aus
+      werkzeuge/wp_datenblatt.py, Pläne aus werkzeuge/wp_plaene.py (beide
+      auch in bauen.py), Verschattung aus
       werkzeuge/verschattung.py, Funk aus werkzeuge/funk_optimierung.py;
       die Dämmungs-Vorschläge sind einmal geschrieben (Stand 27.11.2026).
       Ein Klick öffnet das PDF an Stelle des Viewers, zurück mit „Zurück“.</div>
@@ -348,7 +354,7 @@
    module missing from MODULES fails loudly: its specifier stays unresolved. */
 (function () {
   var MODULES = ["state", "scene", "section", "raster", "belag", "appearance", "tree",
-                 "wlan", "funk", "filter", "labels", "readings", "neon", "walk", "hud",
+                 "wlan", "funk", "filter", "labels", "readings", "neon", "leitungen", "walk", "hud",
                  "selection", "loading", "measurements", "changes", "focus", "tour",
                  "viewer"];
   var q = location.search.replace(/^\?/, "");

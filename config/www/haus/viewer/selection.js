@@ -9,8 +9,8 @@
  * further than TAP_PX between down and up; a pinch (two fingers) is no tap.
  */
 import * as THREE from "three";
-import { meta, model } from "haus/state.js";
-import { camera, infoEl, renderer } from "haus/scene.js";
+import { esc, meta, model } from "haus/state.js";
+import { camera, firstDrawnHit, infoEl, renderer } from "haus/scene.js";
 import { mitRaster } from "haus/raster.js";
 import { isLocked, walking } from "haus/walk.js";
 
@@ -65,8 +65,7 @@ function pick(e) {
         ((e.clientX - r.left) / r.width) * 2 - 1,
         -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(pos, camera);
-  const hit = ray.intersectObject(model, true)
-    .find((h) => h.object.visible && h.object.material.visible);
+  const hit = firstDrawnHit(ray.intersectObject(model, true));
   select(hit ? hit.object : null);
 }
 
@@ -122,8 +121,8 @@ export function select(obj) {
   infoEl.innerHTML =
     `<button type="button" class="close" aria-label="Auswahl aufheben"
        title="Auswahl aufheben (Esc)">×</button>` +
-    `<div class="title">${m?.name || "ohne Namen"}</div><dl>` +
-    rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") + "</dl>";
+    `<div class="title">${esc(m?.name || "ohne Namen")}</div><dl>` +
+    rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + "</dl>";
   infoEl.classList.add("on");
 }
 

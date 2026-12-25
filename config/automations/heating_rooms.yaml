@@ -78,13 +78,13 @@
         - binary_sensor.workday_sensor_de_he
         - input_boolean.heating_vacation
 
-# Wohnzimmer (area living_room): boost button 24 °C for 1 h; workday
-# 05:30-22:00 24 °C; weekend 09:00-24:00 24 °C.
+# Wohnzimmer (area living_room): boost button 22 °C for 1 h; workday
+# 05:30-22:00 22 °C; weekend 09:00-24:00 22 °C.
 - id: room_heating_living_room
   alias: "Room heating: living_room"
   description: >
-    24 °C while the boost timer runs; workdays 05:30-22:00 24 °C;
-    weekends/holidays 09:00-24:00 24 °C; 19 °C otherwise.
+    22 °C while the boost timer runs; workdays 05:30-22:00 22 °C;
+    weekends/holidays 09:00-24:00 22 °C; 19 °C otherwise.
   use_blueprint:
     path: sem/room_heating.yaml
     input:
@@ -95,13 +95,13 @@
       rules:
         - name: boost
           when: [timer.living_room_boost]
-          schedule: {"00:00": 24}
+          schedule: {"00:00": 22}
         - name: workday
           when: [binary_sensor.workday_sensor_de_he]
           unless: [input_boolean.heating_vacation]
-          schedule: {"05:30": 24, "22:00": 19}
+          schedule: {"05:30": 22, "22:00": 19}
         - name: weekend
-          schedule: {"00:00": 19, "09:00": 24}
+          schedule: {"00:00": 19, "09:00": 22}
       watched_entities:
         - timer.living_room_boost
         - binary_sensor.workday_sensor_de_he

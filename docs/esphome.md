@@ -11,7 +11,7 @@ source, this page is the index.
 | [`laundry-fan-01`](../config/esphome/laundry-fan-01.yaml) | .46 | ESP32-S3-Zero | dew-point ventilation, laundry room (two fans) |
 | [`presence-livingroom-01`](../config/esphome/presence-livingroom-01.yaml) | .42 | LOLIN S2 Mini | 24 GHz mmWave presence (HLK-LD2410C) |
 | [`agent-panel-01`](../config/esphome/agent-panel-01.yaml) | .43 | — | voice assistant panel (xiaozhi-esphome) |
-| [`sound-meter-01`](../config/esphome/sound-meter-01.yaml) | .44 | XIAO ESP32-C3 | sound level (INMP441 I²S mic) |
+| [`sound-meter-01`](../config/esphome/sound-meter-01.yaml) | .44 | ESP32-S3-Zero | sound level (INMP441 I²S mic) |
 | [`screen-01`](../config/esphome/screen-01.yaml) | .45 | ESP32 | dual OLED info terminal via I²C multiplexer |
 | [`temp-sensor-wall-01`](../config/esphome/temp-sensor-wall-01.yaml) | .47 | ESP32 D1 Mini | living room wall temperature (DS18B20) |
 | [`display-livingroom-01`](../config/esphome/display-livingroom-01.yaml) | .48 | ESP32 | 7.5″ ePaper status display |

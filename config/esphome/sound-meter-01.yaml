@@ -23,17 +23,20 @@ esphome:
             - sound_level_meter.stop: sound_level_meter1
             - delay: 500ms
             - sound_level_meter.start: sound_level_meter1
-  platformio_options:
-    board_build.flash_mode: dio
-    board_build.mcu: esp32c3
 
+# Waveshare ESP32-S3-Zero (replaces the XIAO ESP32-C3)
 esp32:
-  board: seeed_xiao_esp32c3
-  variant: esp32c3
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 4MB
   framework:
-    type: arduino
+    type: esp-idf
 
-logger: !include ./includes/logger.yaml
+# No USB-serial chip on the S3-Zero -> logs run via USB-Serial-JTAG.
+logger:
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
 api: !include ./includes/api.yaml
 ota: !include ./includes/ota.yaml
 wifi: !include ./includes/wifi_common.yaml
@@ -48,24 +51,27 @@ external_components:
 ###########################################################
 #  INMP441 I2S MEMS microphone
 #
-#  SD  -> GPIO7
-#  WS  -> GPIO5
-#  SCK -> GPIO6
-#  VDD -> 3V3
-#  GND -> GND
-#  L/R -> GND (left channel)
+#  Signal  S3-Zero pin  Wire
+#  GND     GND          green
+#  VDD     3V3          white (never 5V, the INMP441 is a 3.3 V part)
+#  WS      GPIO4        brown
+#  SCK     GPIO5        blue
+#  SD      GPIO6        yellow
+#  L/R     -            tied to GND at the microphone (left channel)
+#
+#  GPIO3 stays free on purpose: it is a strapping pin.
 ###########################################################
 i2s_audio:
   - id: i2s_mic_bus
-    i2s_lrclk_pin: GPIO5   # Word Select (WS)   -> board pin D3 -> grey
-    i2s_bclk_pin: GPIO6    # Serial Clock (SCK) -> board pin D4 -> white
+    i2s_lrclk_pin: GPIO4   # Word Select (WS)   -> brown
+    i2s_bclk_pin: GPIO5    # Serial Clock (SCK) -> blue
 
 microphone:
   - platform: i2s_audio
     id: inmp441
     i2s_audio_id: i2s_mic_bus
     adc_type: external
-    i2s_din_pin: GPIO7     # Serial Data (SD)   -> board pin D5 -> brown
+    i2s_din_pin: GPIO6     # Serial Data (SD)   -> yellow
     pdm: false
     channel: left
     sample_rate: 48000     # the filter coefficients below are only valid at 48 kHz
@@ -88,7 +94,7 @@ sound_level_meter:
   update_interval: 60s
   auto_start: false        # started by on_boot, see the workaround above
   warmup_interval: 500ms
-  task_core: 0             # ESP32-C3 is single-core (default would be 1)
+  task_core: 1             # keep the DSP load off core 0, where WiFi runs
   mic_sensitivity: -26dB   # INMP441 datasheet: -26 dBFS @ 94 dB SPL
   mic_sensitivity_ref: 94dB
   offset: -10dB            # calibration offset carried over from the old setup; re-check

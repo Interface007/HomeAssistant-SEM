@@ -14,6 +14,7 @@
  *   filter.js     storey and component lists, visibility
  *   labels.js     wall and room labels
  *   readings.js   readings and window states from Home Assistant
+ *   sound.js      noise level as waves around the sound sensor
  *   funk.js       radio links: quality to the best partner (ha_funk.json)
  *   walk.js       walking through a storey
  *   selection.js  picking and the info panel
@@ -37,6 +38,7 @@ import { fadeLabels } from "haus/labels.js";
 import "haus/selection.js";
 import "haus/measurements.js";
 import "haus/focus.js";
+import "haus/sound.js";
 import { applyValues, faceLabels } from "haus/readings.js";
 import { startTour, stopTour, tourChapters } from "haus/tour.js";
 

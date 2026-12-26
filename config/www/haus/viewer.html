@@ -166,6 +166,22 @@
   </section>
 
   <section>
+    <details class="fold">
+    <summary><h2>Lautstärke</h2></summary>
+    <div class="measure-output">Wellen am Schallsensor: je lauter, desto weiter
+      und wärmer. Reichweite und Farbe zeigen den Messwert, keine berechnete
+      Schallausbreitung.</div>
+    <label class="row"><input type="checkbox" id="soundOn" checked>
+      <span>Schallwellen zeigen</span></label>
+    <div class="legend"><i style="background:#14b8a6"></i>ruhig · unter 45 dBA</div>
+    <div class="legend"><i style="background:#f2b705"></i>belebt · 45 bis 55 dBA</div>
+    <div class="legend"><i style="background:#f07818"></i>laut · 55 bis 65 dBA</div>
+    <div class="legend"><i style="background:#e02d2d"></i>sehr laut · ab 65 dBA</div>
+    <div id="soundStatus" class="measure-output">keine Daten</div>
+    </details>
+  </section>
+
+  <section>
     <details class="fold" open>
     <summary><h2>WLAN-Ausleuchtung</h2></summary>
     <div class="measure-output">Gerechneter Empfangspegel des jeweils besten Access
@@ -354,7 +370,7 @@
    module missing from MODULES fails loudly: its specifier stays unresolved. */
 (function () {
   var MODULES = ["state", "scene", "section", "raster", "belag", "appearance", "tree",
-                 "wlan", "funk", "filter", "labels", "readings", "neon", "leitungen", "walk", "hud",
+                 "wlan", "funk", "filter", "labels", "readings", "sound", "neon", "leitungen", "walk", "hud",
                  "selection", "loading", "measurements", "changes", "focus", "tour",
                  "viewer"];
   var q = location.search.replace(/^\?/, "");

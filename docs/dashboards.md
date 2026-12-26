@@ -40,6 +40,18 @@ against dew point, and the live `f_Rsi` reference from the living room.
 **System** — infrastructure health, including the Zigbee2MQTT bridge
 connection state.
 
+## Noise level card
+
+The view **Terrasse** in `sven.yaml` uses the custom card
+[`noise-level-card.js`](../config/www/noise/noise-level-card.js): the course
+of one day, and heatmaps (day by hour) for a week or a month. It reads the
+recorder statistics of the 1-minute LAeq and LAFmax sensors, which start on
+2026-12-21. The older values of `sensor.terrace_noise_level` were not
+A-weighted and are left out on purpose.
+
+The card is registered as the dashboard resource
+`/local/noise/noise-level-card.js?v=1`. Raise `v=` after every change to it.
+
 ## Conventions
 
 Cards reference the **convention names**

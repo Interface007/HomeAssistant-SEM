@@ -108,3 +108,16 @@ views:
         hours_to_show: 720
         entities:
           - sensor.solar_daily
+
+  # Noise level on the terrace by day, week and month. Own card, see
+  # www/noise/noise-level-card.js; it reads the recorder statistics.
+  - title: Terrasse
+    path: terrasse
+    icon: mdi:volume-high
+    type: panel
+    cards:
+      - type: custom:noise-level-card
+        title: Lautstärke Terrasse
+        live: sensor.terrace_noise_level
+        average: sensor.terrace_esp32_soundmeter_01_laeq_1min
+        peak: sensor.terrace_esp32_soundmeter_01_lafmax_1min

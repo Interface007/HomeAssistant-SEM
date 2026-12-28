@@ -61,6 +61,54 @@ views:
           - entity: binary_sensor.living_room_window_open
             name: Wohnzimmer
 
+      # Every single Shelly BLU contact (shelly_dw_01 to shelly_dw_14).
+      - type: entities
+        title: Türen und Fenster
+        show_header_toggle: false
+        entities:
+          - entity: binary_sensor.staircase_ground_floor_door_east_contact
+            name: Haustür
+            secondary_info: last-changed
+          - entity: binary_sensor.living_room_door_west_contact
+            name: Terrassentür
+            secondary_info: last-changed
+          - entity: binary_sensor.living_room_window_north_contact
+            name: Wohnzimmer Nord
+            secondary_info: last-changed
+          - entity: binary_sensor.living_room_window_south_contact
+            name: Wohnzimmer Süd
+            secondary_info: last-changed
+          - entity: binary_sensor.kitchen_window_south_contact
+            name: Küche
+            secondary_info: last-changed
+          - entity: binary_sensor.toilet_window_south_contact
+            name: Gäste-WC
+            secondary_info: last-changed
+          - entity: binary_sensor.bedroom_window_north_contact
+            name: Schlafzimmer Nord
+            secondary_info: last-changed
+          - entity: binary_sensor.bedroom_window_east_contact
+            name: Schlafzimmer Ost
+            secondary_info: last-changed
+          - entity: binary_sensor.bathroom_window_north_contact
+            name: Bad
+            secondary_info: last-changed
+          - entity: binary_sensor.lea_room_window_south_contact
+            name: Lea
+            secondary_info: last-changed
+          - entity: binary_sensor.anna_room_window_north_contact
+            name: Anna Nord
+            secondary_info: last-changed
+          - entity: binary_sensor.anna_room_window_south_contact
+            name: Anna Süd
+            secondary_info: last-changed
+          - entity: binary_sensor.anna_room_window_west_left_contact
+            name: Anna West links
+            secondary_info: last-changed
+          - entity: binary_sensor.anna_room_window_west_right_contact
+            name: Anna West rechts
+            secondary_info: last-changed
+
       - type: entities
         title: Status der Lichter
         show_header_toggle: false
